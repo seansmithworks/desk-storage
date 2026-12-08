@@ -57,8 +57,13 @@ final class Tracker {
         scan()
     }
 
-    /// Cheap: one volume query. Also run when the popover opens so the headline is current.
-    func sample() {
+    /// Updates the headline and icon without recording a sample (used when the popover opens).
+    func refreshVolume() {
+        if let s = VolumeSample.read() { volume = s }
+    }
+
+    /// Cheap: one volume query, recorded to history and checked for a drop.
+    private func sample() {
         guard let s = VolumeSample.read() else { return }
         volume = s
         history.samples.append(s)

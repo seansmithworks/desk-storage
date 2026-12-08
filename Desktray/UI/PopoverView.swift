@@ -152,7 +152,7 @@ struct PopoverView: View {
     }
 
     private var scanStatus: String {
-        if let p = state.scanProgress { return "Scanning \(p.done) of \(p.total)…" }
+        if let p = state.scanProgress { return p.total == 0 ? "Scanning…" : "Scanning \(p.done) of \(p.total)…" }
         guard let last = state.history.scans.last?.date else { return state.trackedFolders.isEmpty ? "" : "Not scanned yet" }
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .full
@@ -263,7 +263,8 @@ struct FreeSpaceChart: View {
         let points = Downsample.samples(samples.filter { $0.date >= start }, buckets: Self.maxPoints)
         let marks = drops.filter { $0.start >= start }
         let domain = Self.domain(points)
-        if points.count < 2 {
+        // Until the history spans half an hour there's no line worth drawing.
+        if points.count < 2 || points.last!.date.timeIntervalSince(points.first!.date) < 30 * 60 {
             RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05))
                 .overlay(Text("Collecting free-space history…").font(.caption).foregroundStyle(.secondary))
         } else {
