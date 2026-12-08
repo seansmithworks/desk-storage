@@ -1,0 +1,15 @@
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcodeproj
+BACKLOG.md
+dist/
+.env*
+*.pem
+*.p12
+*.key
+*.mobileprovision
+.claude/worktrees/
+.claude/settings.local.json
