@@ -1,6 +1,6 @@
 # Disk Storage
 
-A tiny macOS menu bar app that shows how full your disk is and which project folders are growing. The menu bar icon is an inbox tray that fills with paper as the disk fills: a low stack from 60% used, a tall stack from 80%, and a sheet sliding off the edge from 92%.
+A tiny macOS menu bar app that shows how full your disk is and which project folders are growing. The menu bar icon is a bookend on a shelf that fills with books as the disk fills: a third book from 60% used, a fourth from 80%, and a fifth tipping off the end of the shelf from 92%.
 
 ![Disk Storage's four menu bar stages, light and dark](design/menubar/stages.png)
 

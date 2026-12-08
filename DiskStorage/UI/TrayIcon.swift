@@ -1,30 +1,27 @@
 import AppKit
 
-/// Menu bar inbox tray: the `tray` symbol with a paper stack drawn in that grows with disk use,
-/// and a top sheet sliding off the edge once the disk is nearly full.
+/// Menu bar bookends: a fixed bookend and shelf board, with books of varied heights filling rightward
+/// as the disk fills. The end book leans back on its neighbour; at the last stage it tips off the shelf's end.
 /// Drawn in black with alpha only and marked template, so the system tints it for light/dark and highlight.
 enum TrayIcon {
-    /// Symbol plus headroom above for a tall stack and room on the right for the sliding sheet.
     static let size = NSSize(width: 25, height: 22)
-    private static let symbolConfig = NSImage.SymbolConfiguration(pointSize: 16, weight: .regular)
 
-    // Geometry (flipped, pt). Drawn at (1, 4), the 16pt `tray` symbol's ink spans x 3.5–21.5,
-    // with the back rim at y 6–7, the front lip at y 12 and the bottom at y 19.5.
-    // The tallest stack reaches y 2, so the full extent (2–19.5) sits centered in the 22pt canvas.
-    // Sheets are whole points on whole-point rows (1pt sheet, 1pt gap) so they stay crisp at 1x.
-    private static let symbolOrigin = NSPoint(x: 1, y: 4)
-    private static let sheetX: CGFloat = 8, sheetWidth: CGFloat = 9, sheetHeight: CGFloat = 1
-    /// Bottom sheet's row, inside the tray just behind the lip; each sheet above sits `pitch` higher.
-    private static let firstSheetY: CGFloat = 10, pitch: CGFloat = 2
-    /// Clear border knocked out of the tray around each sheet, so sheets read apart from the rim.
-    private static let gap: CGFloat = 1
+    // Geometry (flipped, pt).
+    /// Bottom of the shelf board; the board's top sits 1.5pt above it.
+    private static let deskY: CGFloat = 20.6
+    private static let shelfTop: CGFloat = deskY - 1.5
+    private static let shelfEnd: CGFloat = 18.2
+    /// Clear border knocked out around each book, so books read apart from each other and the shelf.
+    private static let gap: CGFloat = 0.8
+    /// Books in arrival order: (width, height).
+    private static let books: [(CGFloat, CGFloat)] = [(2.4, 14.0), (1.9, 11.4), (2.4, 13.0), (1.9, 10.4), (2.6, 9.0)]
 
-    private static func sheetCount(_ stage: TrayStage) -> Int {
+    private static func bookCount(_ stage: TrayStage) -> Int {
         switch stage {
-        case .empty: return 0
-        case .low: return 2
-        case .tall: return 5
-        case .overflowing: return 4 // plus the sliding sheet
+        case .empty: return 2
+        case .low: return 3
+        case .tall: return 4
+        case .overflowing: return 5 // the last one tipping off the end
         }
     }
 
@@ -39,47 +36,65 @@ enum TrayIcon {
     }
 
     static func draw(_ stage: TrayStage, in ctx: CGContext) {
+        let shown = bookCount(stage)
+        let base = shelfTop - gap
         ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-        if let symbol = NSImage(systemSymbolName: "tray", accessibilityDescription: nil)?
-            .withSymbolConfiguration(symbolConfig) {
-            let rect = NSRect(origin: symbolOrigin, size: symbol.size)
-            ctx.beginTransparencyLayer(auxiliaryInfo: nil)
-            symbol.draw(in: rect)
-            NSColor.black.setFill()
-            rect.fill(using: .sourceAtop)
-            ctx.endTransparencyLayer()
-        }
-
-        var sheets: [NSBezierPath] = (0..<sheetCount(stage)).map { i in
-            let y = firstSheetY - CGFloat(i) * pitch
-            return NSBezierPath(rect: NSRect(x: sheetX, y: y, width: sheetWidth, height: sheetHeight))
-        }
-        if stage == .overflowing { sheets.append(slidingSheet()) }
-
-        for sheet in sheets {
-            // Knock a clear border out of whatever is underneath, then fill the sheet.
-            ctx.saveGState()
-            ctx.setBlendMode(.clear)
-            ctx.setLineWidth(gap * 2)
-            ctx.addPath(sheet.cgPath)
-            ctx.drawPath(using: .fillStroke)
-            ctx.restoreGState()
-            NSColor.black.setFill()
-            sheet.fill()
+        // Bookend upright (rounded top) and the shelf board it stands on: one L, fixed at every stage.
+        fill(rect(0.4, 2.4, 2.2, deskY - 2.4, r: 1.1))
+        fill(rect(0.4, shelfTop, shelfEnd - 0.4, deskY - shelfTop, r: 0.5))
+        var x: CGFloat = 2.6 + gap
+        for i in 0..<shown {
+            let (w, h) = books[i]
+            let last = i == shown - 1
+            var book = rect(x, base - h, w, h, r: 0.45)
+            var band = rect(x, base - h + 2.0, w, 0.7)
+            if last && stage != .overflowing {
+                // Leans back against its neighbour: foot slides out, top rests on the neighbour.
+                let deg: CGFloat = -12, slide = h * sin(12 * .pi / 180)
+                let t = AffineTransform(translationByX: slide, byY: 0)
+                book = rotated(book, deg, about: NSPoint(x: x, y: base)); book.transform(using: t)
+                band = rotated(band, deg, about: NSPoint(x: x, y: base)); band.transform(using: t)
+            } else if last {
+                // Tipping off the end of the shelf.
+                let pivot = NSPoint(x: shelfEnd, y: base + gap)
+                let t = AffineTransform(translationByX: shelfEnd - (x + w), byY: gap)
+                book.transform(using: t); band.transform(using: t)
+                book = rotated(book, 40, about: pivot)
+                band = NSBezierPath() // no spine band: reads as a falling book, not a pencil
+            }
+            knock(book, in: ctx)
+            fill(book)
+            // Spine band cut clear across the book.
+            ctx.saveGState(); ctx.setBlendMode(.destinationOut); fill(band); ctx.restoreGState()
+            x += w + gap
         }
         ctx.endTransparencyLayer()
     }
 
-    /// The top sheet, tipped down to the right and hanging past the tray's right edge.
-    private static let slideFrom = NSPoint(x: 12.5, y: 2.6), slideTo = NSPoint(x: 24.4, y: 10.4)
+    private static func fill(_ p: NSBezierPath) {
+        NSColor.black.setFill()
+        p.fill()
+    }
 
-    private static func slidingSheet() -> NSBezierPath {
-        let dx = slideTo.x - slideFrom.x, dy = slideTo.y - slideFrom.y
-        let length = (dx * dx + dy * dy).squareRoot()
-        let path = NSBezierPath(rect: NSRect(x: 0, y: -0.6, width: length, height: 1.2))
-        var t = AffineTransform(translationByX: slideFrom.x, byY: slideFrom.y)
-        t.rotate(byRadians: atan2(dy, dx))
-        path.transform(using: t)
-        return path
+    /// Erase a path's fill plus a `gap`-wide border around it.
+    private static func knock(_ p: NSBezierPath, in ctx: CGContext) {
+        ctx.saveGState()
+        ctx.setBlendMode(.destinationOut)
+        NSColor.black.setFill(); p.fill()
+        NSColor.black.setStroke(); p.lineWidth = gap * 2; p.lineJoinStyle = .round; p.stroke()
+        ctx.restoreGState()
+    }
+
+    private static func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, r: CGFloat = 0) -> NSBezierPath {
+        NSBezierPath(roundedRect: NSRect(x: x, y: y, width: w, height: h), xRadius: r, yRadius: r)
+    }
+
+    private static func rotated(_ p: NSBezierPath, _ deg: CGFloat, about c: NSPoint) -> NSBezierPath {
+        let q = p.copy() as! NSBezierPath
+        var t = AffineTransform(translationByX: -c.x, byY: -c.y)
+        t.append(AffineTransform(rotationByDegrees: deg))
+        t.append(AffineTransform(translationByX: c.x, byY: c.y))
+        q.transform(using: t)
+        return q
     }
 }
