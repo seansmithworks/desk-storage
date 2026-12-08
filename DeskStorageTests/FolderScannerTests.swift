@@ -5,7 +5,7 @@ final class FolderScannerTests: XCTestCase {
     private var root: URL!
 
     override func setUpWithError() throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("DiskStorageScan-\(UUID().uuidString)")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("DeskStorageScan-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     }
 

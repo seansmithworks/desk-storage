@@ -1,4 +1,4 @@
-name: DiskStorage
+name: DeskStorage
 options:
   bundleIdPrefix: com.seansmith
   deploymentTarget:
@@ -7,37 +7,37 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
 targets:
-  DiskStorage:
+  DeskStorage:
     type: application
     platform: macOS
     sources:
-      - path: DiskStorage
+      - path: DeskStorage
     info:
-      path: DiskStorage/Info.plist
+      path: DeskStorage/Info.plist
       properties:
-        CFBundleDisplayName: Disk Storage
-        CFBundleName: Disk Storage
+        CFBundleDisplayName: DeskStorage
+        CFBundleName: DeskStorage
         LSUIElement: true
     entitlements:
-      path: DiskStorage/DiskStorage.entitlements
+      path: DeskStorage/DeskStorage.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-only: true
         com.apple.security.files.bookmarks.app-scope: true
         # Read-only: the cleanup script's JSON summary lives here.
-        com.apple.security.temporary-exception.files.home-relative-path.read-only: [/.local/state/disk-storage/]
+        com.apple.security.temporary-exception.files.home-relative-path.read-only: [/.local/state/desk-storage/]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_IDENTITY: "-"
-  DiskStorageTests:
+  DeskStorageTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - DiskStorageTests
-      - DiskStorage/Core
-      - DiskStorage/App/FolderBookmarks.swift
+      - DeskStorageTests
+      - DeskStorage/Core
+      - DeskStorage/App/FolderBookmarks.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage.tests
@@ -48,20 +48,20 @@ targets:
     platform: macOS
     sources:
       - Tools/Snapshots
-      - DiskStorage/Core
-      - DiskStorage/UI
+      - DeskStorage/Core
+      - DeskStorage/UI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage.snapshots
         CODE_SIGN_IDENTITY: "-"
 schemes:
-  DiskStorage:
+  DeskStorage:
     build:
       targets:
-        DiskStorage: all
-        DiskStorageTests: [test]
+        DeskStorage: all
+        DeskStorageTests: [test]
     test:
-      targets: [DiskStorageTests]
+      targets: [DeskStorageTests]
   Snapshots:
     build:
       targets:

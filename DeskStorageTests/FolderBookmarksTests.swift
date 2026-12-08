@@ -2,7 +2,7 @@ import XCTest
 
 final class FolderBookmarksTests: XCTestCase {
     private var defaults: UserDefaults!
-    private let suite = "DiskStorageBookmarksTests"
+    private let suite = "DeskStorageBookmarksTests"
     private let key = "trackedFolderBookmarks"
 
     override func setUp() {
@@ -26,7 +26,7 @@ final class FolderBookmarksTests: XCTestCase {
     }
 
     func testStopTrackingRemovesOnlyTheResolvedFolder() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DiskStorageBM-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DeskStorageBM-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let junk = Data("not a bookmark".utf8)
@@ -40,7 +40,7 @@ final class FolderBookmarksTests: XCTestCase {
     }
 
     private func tempDir() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DiskStorageBM-\(UUID().uuidString)")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DeskStorageBM-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }

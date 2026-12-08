@@ -35,10 +35,10 @@ struct Reclaimable: Decodable, Equatable {
         (try? Data(contentsOf: url)).flatMap(decode)
     }
 
-    /// `~/.local/state/disk-storage/reclaimable.json` in the real home. NSHomeDirectory() points into
+    /// `~/.local/state/desk-storage/reclaimable.json` in the real home. NSHomeDirectory() points into
     /// the sandbox container, so ask the user database instead.
     static var defaultURL: URL {
         let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir.map { String(cString: $0) } } ?? NSHomeDirectory()
-        return URL(fileURLWithPath: home).appendingPathComponent(".local/state/disk-storage/reclaimable.json")
+        return URL(fileURLWithPath: home).appendingPathComponent(".local/state/desk-storage/reclaimable.json")
     }
 }

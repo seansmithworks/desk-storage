@@ -33,13 +33,13 @@ final class ReclaimableTests: XCTestCase {
     }
 
     func testDefaultURLIsInRealHomeNotContainer() {
-        XCTAssertTrue(Reclaimable.defaultURL.path.hasSuffix("/.local/state/disk-storage/reclaimable.json"))
+        XCTAssertTrue(Reclaimable.defaultURL.path.hasSuffix("/.local/state/desk-storage/reclaimable.json"))
         XCTAssertFalse(Reclaimable.defaultURL.path.contains("/Library/Containers/"))
     }
 
     func testBundledCleanupScriptOnlyOpensClaudeWithDiskCleanupSkill() throws {
         let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let script = try String(contentsOf: repo.appendingPathComponent("DiskStorage/Resources/cleanup.command"), encoding: .utf8)
+        let script = try String(contentsOf: repo.appendingPathComponent("DeskStorage/Resources/cleanup.command"), encoding: .utf8)
         XCTAssertTrue(script.contains("claude \"/disk-cleanup\""))
         XCTAssertFalse(script.contains("--apply"))
         XCTAssertFalse(script.contains("rm "))

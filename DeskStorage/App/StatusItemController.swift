@@ -12,7 +12,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     private var monitors: [Any] = []
 
     private static let appName =
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Disk Storage"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "DeskStorage"
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         menu.delegate = self

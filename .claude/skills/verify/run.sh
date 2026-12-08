@@ -1,12 +1,12 @@
 #!/bin/bash
-# Mechanical verify steps for Disk Storage (menu bar disk tray). Usage: run.sh up|doctor|menu|popover|down
+# Mechanical verify steps for DeskStorage (menu bar disk tray). Usage: run.sh up|doctor|menu|popover|down
 set -u
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
 TMPBASE="${TMPDIR:-/tmp}"; TMPBASE="${TMPBASE%/}"
-EV="$TMPBASE/diskstorage-verify"
-DD="$TMPBASE/diskstorage-verify-dd"
-APP="$DD/Build/Products/Debug/DiskStorage.app"
-BIN="$APP/Contents/MacOS/DiskStorage"
+EV="$TMPBASE/deskstorage-verify"
+DD="$TMPBASE/deskstorage-verify-dd"
+APP="$DD/Build/Products/Debug/DeskStorage.app"
+BIN="$APP/Contents/MacOS/DeskStorage"
 PIDF="$EV/pid"
 mkdir -p "$EV"
 
@@ -14,12 +14,12 @@ ours_pid() { pgrep -f "$BIN" | head -1; }
 
 # Status item frame "x y w h" (live read), or empty.
 item_frame() {
-  osascript -e 'tell application "System Events" to tell process "DiskStorage" to get {position, size} of menu bar item 1 of menu bar 2' 2>"$EV/osascript.log" \
+  osascript -e 'tell application "System Events" to tell process "DeskStorage" to get {position, size} of menu bar item 1 of menu bar 2' 2>"$EV/osascript.log" \
     | awk -F', ' 'NF==4{print $1, $2, $3, $4}'
 }
 # Popover frame "x y w h", or empty.
 popover_frame() {
-  osascript -e 'tell application "System Events" to tell process "DiskStorage" to get {position, size} of pop over 1 of menu bar item 1 of menu bar 2' 2>/dev/null \
+  osascript -e 'tell application "System Events" to tell process "DeskStorage" to get {position, size} of pop over 1 of menu bar item 1 of menu bar 2' 2>/dev/null \
     | awk -F', ' 'NF==4{print $1, $2, $3, $4}'
 }
 
@@ -55,13 +55,13 @@ click_item() {
 
 case "${1:-}" in
 up)
-  [ -n "$(ours_pid)" ] && { echo "FAIL: our DiskStorage already running (pid $(ours_pid)); run down first"; exit 1; }
-  pgrep -x DiskStorage >/dev/null && { echo "FAIL: another DiskStorage is running (pid $(pgrep -x DiskStorage | head -1)); quit it first, not touching it"; exit 1; }
-  ( cd "$REPO" && xcodebuild -project DiskStorage.xcodeproj -scheme DiskStorage -configuration Debug -derivedDataPath "$DD" build ) > "$EV/build.log" 2>&1
+  [ -n "$(ours_pid)" ] && { echo "FAIL: our DeskStorage already running (pid $(ours_pid)); run down first"; exit 1; }
+  pgrep -x DeskStorage >/dev/null && { echo "FAIL: another DeskStorage is running (pid $(pgrep -x DeskStorage | head -1)); quit it first, not touching it"; exit 1; }
+  ( cd "$REPO" && xcodebuild -project DeskStorage.xcodeproj -scheme DeskStorage -configuration Debug -derivedDataPath "$DD" build ) > "$EV/build.log" 2>&1
   grep -q "BUILD SUCCEEDED" "$EV/build.log" || { echo "FAIL: build, see $EV/build.log"; exit 1; }
   open -n "$APP"
   for i in $(seq 1 20); do [ -n "$(ours_pid)" ] && break; sleep 0.5; done
-  P="$(ours_pid)"; [ -n "$P" ] || { echo "FAIL: DiskStorage did not start"; exit 1; }
+  P="$(ours_pid)"; [ -n "$P" ] || { echo "FAIL: DeskStorage did not start"; exit 1; }
   echo "$P" > "$PIDF"; sleep 1.5
   echo "UP pid=$P evidence=$EV"
   ;;
@@ -69,7 +69,7 @@ doctor)
   P="$(cat "$PIDF" 2>/dev/null)"
   [ -n "$P" ] && kill -0 "$P" 2>/dev/null || { echo "FAIL: recorded pid not alive"; exit 1; }
   ps -p "$P" -o command= | grep -q "$BIN" || { echo "FAIL: pid $P is not our build"; exit 1; }
-  D="$(osascript -e 'tell application "System Events" to tell process "DiskStorage" to get description of menu bar item 1 of menu bar 2' 2>"$EV/osascript.log")" \
+  D="$(osascript -e 'tell application "System Events" to tell process "DeskStorage" to get description of menu bar item 1 of menu bar 2' 2>"$EV/osascript.log")" \
     || { echo "BLOCKED: no status item / no Accessibility: $(cat "$EV/osascript.log")"; exit 2; }
   echo "$D" | grep -Eq '[0-9.,]+ ?[KMGT]?B free' || { echo "FAIL: description lacks 'N GB free': $D"; exit 1; }
   echo "OK pid=$P: $D"
@@ -80,7 +80,7 @@ menu)
   [ $RC = 0 ] || { [ $RC = 3 ] && exit 3; exit $RC; }
   ITEMS=""
   for i in $(seq 1 15); do
-    ITEMS="$(osascript -e 'tell application "System Events" to tell process "DiskStorage" to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2' 2>/dev/null)" && break
+    ITEMS="$(osascript -e 'tell application "System Events" to tell process "DeskStorage" to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2' 2>/dev/null)" && break
     ITEMS=""; sleep 0.3
   done
   osascript -e 'tell application "System Events" to key code 53' >/dev/null 2>&1
@@ -109,7 +109,7 @@ down)
     kill "$P"; for i in $(seq 1 20); do kill -0 "$P" 2>/dev/null || break; sleep 0.25; done
   fi
   [ -z "$(ours_pid)" ] || { echo "FAIL: still running (pid $(ours_pid))"; RC=1; }
-  [ "$RC" = 0 ] && echo "DOWN clean, no DiskStorage build process left"
+  [ "$RC" = 0 ] && echo "DOWN clean, no DeskStorage build process left"
   exit "$RC"
   ;;
 *) echo "usage: run.sh up|doctor|menu|popover|down"; exit 64;;

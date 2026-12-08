@@ -1,12 +1,12 @@
-# Disk Storage
+# DeskStorage
 
-A tiny macOS menu bar app that shows how full your disk is and which project folders are growing. The menu bar icon is a bookend on a shelf that fills with books as the disk fills: a third book from 60% used, a fourth from 80%, and a fifth tipping off the end of the shelf from 92%.
+A tiny macOS menu bar app that shows how full your disk is and which project folders are growing, a sibling of DeskLamp. The menu bar icon is a bookend on a shelf that fills with books as the disk fills: a third book from 60% used, a fourth from 80%, and a fifth tipping off the end of the shelf from 92%.
 
-![Disk Storage's four menu bar stages, light and dark](design/menubar/stages.png)
+![DeskStorage's four menu bar stages, light and dark](design/menubar/stages.png)
 
 Click it for the details:
 
-![The Disk Storage popover, light and dark](design/screens/popover-demo.png)
+![The DeskStorage popover, light and dark](design/screens/popover-demo.png)
 
 ## Features
 
@@ -17,9 +17,9 @@ Click it for the details:
 
 Free space is sampled every 15 minutes and on wake. Projects are measured every 6 hours, or when you click Scan Now. History is kept for 90 days.
 
-Optional disk-cleanup integration ("Can free"): if you use the `disk-cleanup.sh` dry-run (`--json ~/.local/state/disk-storage/reclaimable.json`), the popover adds a short "can be freed" section from that file, with a Clean up… button that opens Claude in your terminal (Ghostties, else Terminal) running `/disk-cleanup`. The section appears only if `~/.local/state/disk-storage/reclaimable.json` exists; without it, it is hidden.
+Optional disk-cleanup integration ("Can free"): if you use the `disk-cleanup.sh` dry-run (`--json ~/.local/state/desk-storage/reclaimable.json`), the popover adds a short "can be freed" section from that file, with a Clean up… button that opens Claude in your terminal (Ghostties, else Terminal) running `/disk-cleanup`. The section appears only if `~/.local/state/desk-storage/reclaimable.json` exists; without it, it is hidden.
 
-Read-only: Disk Storage never deletes or moves anything. No network. Nothing collected.
+Read-only: DeskStorage never deletes or moves anything. No network. Nothing collected.
 
 ## Requirements
 
@@ -36,7 +36,7 @@ brew install xcodegen
 xcodegen generate
 ```
 
-Then open `DiskStorage.xcodeproj` in Xcode, or run:
+Then open `DeskStorage.xcodeproj` in Xcode, or run:
 
 ```sh
 scripts/install.sh
@@ -44,10 +44,10 @@ scripts/install.sh
 
 `scripts/install.sh` builds a Release build and installs it to `/Applications`, ad-hoc signed, then launches it.
 
-Run the tests with `xcodebuild test -project DiskStorage.xcodeproj -scheme DiskStorage`. The images above are rendered from the app's own drawing and view code by the `Snapshots` scheme, with made-up demo data:
+Run the tests with `xcodebuild test -project DeskStorage.xcodeproj -scheme DeskStorage`. The images above are rendered from the app's own drawing and view code by the `Snapshots` scheme, with made-up demo data:
 
 ```sh
-xcodebuild -project DiskStorage.xcodeproj -scheme Snapshots -configuration Release -derivedDataPath build build
+xcodebuild -project DeskStorage.xcodeproj -scheme Snapshots -configuration Release -derivedDataPath build build
 build/Build/Products/Release/Snapshots stages design/menubar/stages.png
 build/Build/Products/Release/Snapshots popover-demo design/screens/popover-demo.png
 ```
