@@ -1,0 +1,294 @@
+import Charts
+import SwiftUI
+
+/// Everything the popover shows, as plain values, so it renders the same from live or demo data.
+struct PopoverState {
+    var now: Date
+    var volume: VolumeSample?
+    var history: History
+    var trackedFolders: [String]
+    var scanProgress: ScanProgress?
+}
+
+struct ScanProgress: Equatable {
+    var done: Int
+    var total: Int
+}
+
+struct PopoverActions {
+    var scanNow: () -> Void = {}
+    var reveal: (String) -> Void = { _ in }
+    var trackFolder: () -> Void = {}
+    /// The gear: opens the app menu at the pointer.
+    var showMenu: () -> Void = {}
+}
+
+/// Free space headline, a free-space chart, tracked projects by size, and a footer.
+/// Built from plain SwiftUI shapes and text only (no AppKit-backed controls) so `ImageRenderer` can draw it.
+struct PopoverView: View {
+    var state: PopoverState
+    var actions = PopoverActions()
+    @State var period: Period = .week
+    /// Off for snapshots: ImageRenderer can't draw a ScrollView.
+    var scrolls = true
+
+    static let width: CGFloat = 360
+    private static let maxVisibleRows = 8
+    private static let rowHeight: CGFloat = 26
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            FreeSpaceChart(samples: state.history.samples, drops: state.history.drops, period: period, now: state.now)
+                .frame(height: 112)
+            if let drop = latestDrop { dropNote(drop) }
+            Divider()
+            projects
+            Divider()
+            footer
+        }
+        .padding(14)
+        .frame(width: Self.width)
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(alignment: .firstTextBaseline) {
+            if let v = state.volume {
+                Text(Bytes.string(v.available) + " free").font(.system(size: 22, weight: .semibold))
+                    + Text(" of \(Bytes.string(v.total))").font(.system(size: 15)).foregroundColor(.secondary)
+            } else {
+                Text("Free space unavailable").font(.system(size: 15)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            PeriodToggle(period: $period)
+        }
+    }
+
+    // MARK: Drops
+
+    /// The most recent drop inside the period.
+    private var latestDrop: DropEvent? {
+        let start = state.now.addingTimeInterval(-period.interval)
+        return state.history.drops.last { $0.start >= start }
+    }
+
+    private func dropNote(_ drop: DropEvent) -> some View {
+        var text = "Fell \(Bytes.string(drop.bytes)) \(Self.when(drop.start, now: state.now))"
+        switch drop.attributedTo {
+        case nil: text += ". Next scan shows what grew."
+        case let names? where names.isEmpty: text += ". No tracked project grew."
+        case let names?: text += ". Grew most: \(names.joined(separator: ", "))."
+        }
+        return Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private static func when(_ date: Date, now: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        let calendar = Calendar.current
+        f.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "'at' h:mm a"
+            : now.timeIntervalSince(date) < 6 * 24 * 60 * 60 ? "EEEE 'at' h:mm a" : "MMM d 'at' h:mm a"
+        return f.string(from: date)
+    }
+
+    // MARK: Projects
+
+    private var rows: [ProjectRow] {
+        let all = Growth.rows(scans: state.history.scans, period: period.interval, now: state.now)
+        // Folders removed since the last scan drop out right away.
+        return all.filter { row in state.trackedFolders.contains { row.path.hasPrefix($0 + "/") } }
+    }
+
+    @ViewBuilder private var projects: some View {
+        let rows = rows
+        if state.trackedFolders.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Track a folder, like the one that holds your code, to see which projects grow and when.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Track Folder…", action: actions.trackFolder).buttonStyle(.plain).foregroundStyle(.tint)
+            }
+        } else if rows.isEmpty {
+            Text(state.scanProgress == nil ? "No projects found yet." : "Measuring projects…")
+                .font(.callout).foregroundStyle(.secondary)
+        } else if scrolls && rows.count > Self.maxVisibleRows {
+            ScrollView { list(rows) }
+                .frame(height: CGFloat(Self.maxVisibleRows) * Self.rowHeight)
+        } else {
+            list(rows)
+        }
+    }
+
+    private func list(_ rows: [ProjectRow]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(rows) { row in
+                ProjectRowView(row: row, reveal: { actions.reveal(row.path) })
+                    .frame(height: Self.rowHeight)
+            }
+        }
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Button(action: actions.scanNow) {
+                Text("Scan Now")
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(state.scanProgress == nil && !state.trackedFolders.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+            .disabled(state.scanProgress != nil || state.trackedFolders.isEmpty)
+
+            Text(scanStatus).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Spacer()
+            Button(action: actions.showMenu) {
+                Image(systemName: "gearshape").font(.system(size: 14))
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Settings")
+        }
+    }
+
+    private var scanStatus: String {
+        if let p = state.scanProgress { return "Scanning \(p.done) of \(p.total)…" }
+        guard let last = state.history.scans.last?.date else { return state.trackedFolders.isEmpty ? "" : "Not scanned yet" }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        f.locale = Locale(identifier: "en_US")
+        return state.now.timeIntervalSince(last) < 60 ? "Scanned just now" : "Scanned " + f.localizedString(for: last, relativeTo: state.now)
+    }
+}
+
+/// 24h / 7d / 30d. Drawn by hand: SwiftUI's segmented Picker is an AppKit control that ImageRenderer can't draw.
+struct PeriodToggle: View {
+    @Binding var period: Period
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Period.allCases) { p in
+                Button { period = p } label: {
+                    Text(p.rawValue)
+                        .font(.system(size: 11, weight: p == period ? .semibold : .regular))
+                        .monospacedDigit()
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background {
+                            if p == period {
+                                RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.12))
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(p == period ? .primary : .secondary)
+            }
+        }
+        .padding(2)
+        .background(RoundedRectangle(cornerRadius: 7).stroke(Color.primary.opacity(0.12)))
+    }
+}
+
+struct ProjectRowView: View {
+    var row: ProjectRow
+    var reveal: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(row.name).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 6)
+            Sparkline(points: row.points).frame(width: 44, height: 12)
+            Text(row.delta.map(Bytes.delta) ?? "–")
+                .font(.caption).monospacedDigit()
+                .foregroundStyle((row.delta ?? 0) >= 1_000_000_000 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                .frame(width: 58, alignment: .trailing)
+            Text(Bytes.string(row.bytes)).monospacedDigit().frame(width: 56, alignment: .trailing)
+        }
+        .font(.system(size: 13))
+        .padding(.horizontal, 6)
+        .frame(maxHeight: .infinity)
+        .background(RoundedRectangle(cornerRadius: 5).fill(hovered ? Color.primary.opacity(0.08) : .clear))
+        .contentShape(Rectangle())
+        .onHover { hovered = $0 }
+        .onTapGesture(perform: reveal)
+        .help("Reveal in Finder")
+    }
+}
+
+/// A tiny size-over-time line; flat when there's one point.
+struct Sparkline: View {
+    var points: [Int64]
+
+    var body: some View {
+        Canvas { ctx, size in
+            guard let lo = points.min(), let hi = points.max() else { return }
+            let span = Double(max(hi - lo, 1))
+            let step = points.count > 1 ? size.width / CGFloat(points.count - 1) : 0
+            var path = Path()
+            for (i, p) in points.enumerated() {
+                let y = hi == lo ? size.height / 2 : size.height * (1 - CGFloat(Double(p - lo) / span))
+                let pt = CGPoint(x: points.count > 1 ? CGFloat(i) * step : 0, y: y)
+                i == 0 ? path.move(to: pt) : path.addLine(to: pt)
+            }
+            if points.count == 1 { path.addLine(to: CGPoint(x: size.width, y: size.height / 2)) }
+            ctx.stroke(path, with: .style(.secondary), style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// Free space over the period, with drops marked where they began.
+struct FreeSpaceChart: View {
+    var samples: [VolumeSample]
+    var drops: [DropEvent]
+    var period: Period
+    var now: Date
+
+    private static let maxPoints = 200
+
+    private var start: Date { now.addingTimeInterval(-period.interval) }
+
+    var body: some View {
+        let points = Downsample.samples(samples.filter { $0.date >= start }, buckets: Self.maxPoints)
+        let marks = drops.filter { $0.start >= start }
+        if points.count < 2 {
+            RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05))
+                .overlay(Text("Collecting free-space history…").font(.caption).foregroundStyle(.secondary))
+        } else {
+            Chart {
+                ForEach(points, id: \.date) { s in
+                    AreaMark(x: .value("Time", s.date), y: .value("Free", Bytes.gigabytes(s.available)))
+                        .foregroundStyle(.linearGradient(colors: [Color.accentColor.opacity(0.25), Color.accentColor.opacity(0.02)],
+                                                         startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.monotone)
+                    LineMark(x: .value("Time", s.date), y: .value("Free", Bytes.gigabytes(s.available)))
+                        .foregroundStyle(Color.accentColor)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                        .interpolationMethod(.monotone)
+                }
+                ForEach(marks) { d in
+                    RuleMark(x: .value("Drop", d.start))
+                        .foregroundStyle(.orange)
+                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .annotation(position: .top, alignment: .center, spacing: 2) {
+                            Text("−" + Bytes.string(d.bytes)).font(.system(size: 9, weight: .medium)).foregroundStyle(.orange)
+                        }
+                }
+            }
+            .chartXScale(domain: start...now)
+            .chartYScale(domain: .automatic(includesZero: false))
+            .chartYAxis {
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
+                    AxisGridLine()
+                    AxisValueLabel { if let gb = value.as(Double.self) { Text("\(Int(gb.rounded())) GB") } }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisGridLine()
+                    AxisValueLabel(format: period == .day ? .dateTime.hour() : .dateTime.month(.abbreviated).day())
+                }
+            }
+        }
+    }
+}

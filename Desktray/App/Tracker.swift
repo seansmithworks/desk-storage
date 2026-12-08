@@ -1,0 +1,123 @@
+import AppKit
+import Observation
+
+/// Samples free space every 15 minutes (and on launch and wake), measures tracked projects every 6 hours,
+/// and keeps 90 days of history on disk. Never writes outside its own container.
+@MainActor
+@Observable
+final class Tracker {
+    static let sampleInterval: TimeInterval = 15 * 60
+    static let scanInterval: TimeInterval = 6 * 60 * 60
+
+    private(set) var history: History
+    private(set) var volume: VolumeSample?
+    private(set) var folders: [URL] = []
+    private(set) var scanProgress: ScanProgress?
+
+    var stage: TrayStage { volume?.stage ?? .empty }
+
+    @ObservationIgnored private let store: HistoryStore
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @ObservationIgnored private var lastPrune = Date.distantPast
+    /// Scans run one at a time on this queue, at utility QoS so they yield to anything the user is doing.
+    @ObservationIgnored private let scanQueue = DispatchQueue(label: "scan", qos: .utility)
+
+    init(store: HistoryStore = Tracker.defaultStore()) {
+        self.store = store
+        history = store.load()
+        folders = FolderBookmarks.load()
+    }
+
+    nonisolated static func defaultStore() -> HistoryStore {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return HistoryStore(directory: base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Desktray"))
+    }
+
+    func start() {
+        tick()
+        let timer = Timer(timeInterval: Self.sampleInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        // .common keeps it firing while a menu is open (event-tracking mode).
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+        observers.append(NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        })
+    }
+
+    /// Sample, prune once a day, scan if due.
+    private func tick() {
+        sample()
+        if Date().timeIntervalSince(lastPrune) > 24 * 60 * 60 { prune() }
+        if let last = history.scans.last?.date, Date().timeIntervalSince(last) < Self.scanInterval { return }
+        scan()
+    }
+
+    /// Cheap: one volume query. Also run when the popover opens so the headline is current.
+    func sample() {
+        guard let s = VolumeSample.read() else { return }
+        volume = s
+        history.samples.append(s)
+        store.append(s)
+        let drops = DropDetector.update(history.drops, samples: Array(history.samples.suffix(16)))
+        if drops != history.drops {
+            history.drops = drops
+            store.save(drops: drops)
+        }
+    }
+
+    private func prune() {
+        lastPrune = Date()
+        let pruned = history.pruned()
+        guard pruned != history else { return }
+        history = pruned
+        store.replace(with: pruned)
+    }
+
+    // MARK: Scanning
+
+    func scan() {
+        guard !folders.isEmpty, scanProgress == nil else { return }
+        let parents = folders
+        scanProgress = ScanProgress(done: 0, total: 0)
+        scanQueue.async { [weak self] in
+            let accessing = parents.map { $0.startAccessingSecurityScopedResource() }
+            let result = FolderScanner.scan(parents: parents, progress: { done, total in
+                DispatchQueue.main.async { self?.scanProgress = ScanProgress(done: done, total: total) }
+            })
+            for (url, ok) in zip(parents, accessing) where ok { url.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async { self?.finish(result) }
+        }
+    }
+
+    private func finish(_ scan: ProjectScan) {
+        let previous = history.scans.last
+        history.scans.append(scan)
+        store.append(scan)
+        let drops = DropDetector.attribute(history.drops, previous: previous, latest: scan)
+        if drops != history.drops {
+            history.drops = drops
+            store.save(drops: drops)
+        }
+        scanProgress = nil
+    }
+
+    // MARK: Folders
+
+    func add(_ urls: [URL]) {
+        let new = urls.filter { url in !folders.contains { $0.standardizedFileURL == url.standardizedFileURL } }
+        guard !new.isEmpty else { return }
+        folders += new
+        FolderBookmarks.save(folders)
+        scan()
+    }
+
+    func remove(_ url: URL) {
+        folders.removeAll { $0 == url }
+        FolderBookmarks.save(folders)
+    }
+}
