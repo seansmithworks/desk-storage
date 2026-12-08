@@ -34,7 +34,7 @@ final class Tracker {
 
     nonisolated static func defaultStore() -> HistoryStore {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return HistoryStore(directory: base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "Desktray"))
+        return HistoryStore(directory: base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "DiskStorage"))
     }
 
     func start() {

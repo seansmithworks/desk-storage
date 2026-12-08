@@ -1,12 +1,12 @@
-# Desktray
+# Disk Storage
 
 A tiny macOS menu bar app that shows how full your disk is and which project folders are growing. The menu bar icon is an inbox tray that fills with paper as the disk fills: a low stack from 60% used, a tall stack from 80%, and a sheet sliding off the edge from 92%.
 
-![Desktray's four menu bar stages, light and dark](design/menubar/stages.png)
+![Disk Storage's four menu bar stages, light and dark](design/menubar/stages.png)
 
 Click it for the details:
 
-![The Desktray popover, light and dark](design/screens/popover-demo.png)
+![The Disk Storage popover, light and dark](design/screens/popover-demo.png)
 
 ## Features
 
@@ -17,7 +17,7 @@ Click it for the details:
 
 Free space is sampled every 15 minutes and on wake. Projects are measured every 6 hours, or when you click Scan Now. History is kept for 90 days.
 
-Read-only: Desktray never deletes or moves anything. No network. Nothing collected.
+Read-only: Disk Storage never deletes or moves anything. No network. Nothing collected.
 
 ## Requirements
 
@@ -30,7 +30,7 @@ brew install xcodegen
 xcodegen generate
 ```
 
-Then open `Desktray.xcodeproj` in Xcode, or run:
+Then open `DiskStorage.xcodeproj` in Xcode, or run:
 
 ```sh
 scripts/install.sh
@@ -38,10 +38,10 @@ scripts/install.sh
 
 `scripts/install.sh` builds a Release build and installs it to `/Applications`, ad-hoc signed, then launches it.
 
-Run the tests with `xcodebuild test -project Desktray.xcodeproj -scheme Desktray`. The images above are rendered from the app's own drawing and view code by the `Snapshots` scheme, with made-up demo data:
+Run the tests with `xcodebuild test -project DiskStorage.xcodeproj -scheme DiskStorage`. The images above are rendered from the app's own drawing and view code by the `Snapshots` scheme, with made-up demo data:
 
 ```sh
-xcodebuild -project Desktray.xcodeproj -scheme Snapshots -configuration Release -derivedDataPath build build
+xcodebuild -project DiskStorage.xcodeproj -scheme Snapshots -configuration Release -derivedDataPath build build
 build/Build/Products/Release/Snapshots stages design/menubar/stages.png
 build/Build/Products/Release/Snapshots popover-demo design/screens/popover-demo.png
 ```

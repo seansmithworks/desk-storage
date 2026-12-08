@@ -2,8 +2,8 @@
 # Build Release and install to /Applications (ad-hoc signed, for this Mac only).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NEW=/Applications/.Desktray.app.new
-OLD=/Applications/.Desktray.app.old
+NEW=/Applications/.DiskStorage.app.new
+OLD=/Applications/.DiskStorage.app.old
 trap 'rm -rf "$NEW"' EXIT
 
 # Quit a running app by process name; fail if it won't exit.
@@ -14,16 +14,16 @@ quit_app() {
 }
 
 xcodegen generate
-xcodebuild -project Desktray.xcodeproj -scheme Desktray -configuration Release -derivedDataPath build -quiet build
-quit_app Desktray
+xcodebuild -project DiskStorage.xcodeproj -scheme DiskStorage -configuration Release -derivedDataPath build -quiet build
+quit_app DiskStorage
 rm -rf "$NEW" "$OLD"
-ditto build/Build/Products/Release/Desktray.app "$NEW"
-[ -d /Applications/Desktray.app ] && mv /Applications/Desktray.app "$OLD"
-if ! mv "$NEW" /Applications/Desktray.app; then
-  [ -d "$OLD" ] && mv "$OLD" /Applications/Desktray.app
+ditto build/Build/Products/Release/DiskStorage.app "$NEW"
+[ -d /Applications/DiskStorage.app ] && mv /Applications/DiskStorage.app "$OLD"
+if ! mv "$NEW" /Applications/DiskStorage.app; then
+  [ -d "$OLD" ] && mv "$OLD" /Applications/DiskStorage.app
   echo "install failed; previous version restored" >&2
   exit 1
 fi
 rm -rf "$OLD"
 
-open /Applications/Desktray.app
+open /Applications/DiskStorage.app

@@ -1,4 +1,4 @@
-name: Desktray
+name: DiskStorage
 options:
   bundleIdPrefix: com.seansmith
   deploymentTarget:
@@ -7,37 +7,38 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
 targets:
-  Desktray:
+  DiskStorage:
     type: application
     platform: macOS
     sources:
-      - path: Desktray
+      - path: DiskStorage
     info:
-      path: Desktray/Info.plist
+      path: DiskStorage/Info.plist
       properties:
-        CFBundleDisplayName: Desktray
+        CFBundleDisplayName: Disk Storage
+        CFBundleName: Disk Storage
         LSUIElement: true
     entitlements:
-      path: Desktray/Desktray.entitlements
+      path: DiskStorage/DiskStorage.entitlements
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-only: true
         com.apple.security.files.bookmarks.app-scope: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.desktray
+        PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_IDENTITY: "-"
-  DesktrayTests:
+  DiskStorageTests:
     type: bundle.unit-test
     platform: macOS
     sources:
-      - DesktrayTests
-      - Desktray/Core
-      - Desktray/App/FolderBookmarks.swift
+      - DiskStorageTests
+      - DiskStorage/Core
+      - DiskStorage/App/FolderBookmarks.swift
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.desktray.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage.tests
         GENERATE_INFOPLIST_FILE: YES
   # Renders the design/ images (icon contact sheet, popover) from the app's own drawing and view code.
   Snapshots:
@@ -45,20 +46,20 @@ targets:
     platform: macOS
     sources:
       - Tools/Snapshots
-      - Desktray/Core
-      - Desktray/UI
+      - DiskStorage/Core
+      - DiskStorage/UI
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.desktray.snapshots
+        PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage.snapshots
         CODE_SIGN_IDENTITY: "-"
 schemes:
-  Desktray:
+  DiskStorage:
     build:
       targets:
-        Desktray: all
-        DesktrayTests: [test]
+        DiskStorage: all
+        DiskStorageTests: [test]
     test:
-      targets: [DesktrayTests]
+      targets: [DiskStorageTests]
   Snapshots:
     build:
       targets:
