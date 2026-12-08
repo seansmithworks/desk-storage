@@ -9,6 +9,8 @@ struct PopoverState {
     var trackedFolders: [String]
     var scanProgress: ScanProgress?
     var scanError: String?
+    /// What the cleanup script says it could free; nil hides the section.
+    var reclaimable: Reclaimable?
 }
 
 struct ScanProgress: Equatable {
@@ -20,6 +22,7 @@ struct PopoverActions {
     var scanNow: () -> Void = {}
     var reveal: (String) -> Void = { _ in }
     var trackFolder: () -> Void = {}
+    var cleanUp: () -> Void = {}
     /// The gear: opens the app menu at the pointer.
     var showMenu: () -> Void = {}
 }
@@ -44,6 +47,10 @@ struct PopoverView: View {
                 .frame(height: 112)
             if let drop = latestDrop { dropNote(drop) }
             Divider()
+            if let r = state.reclaimable {
+                canFree(r)
+                Divider()
+            }
             if let error = state.scanError {
                 Text(error).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -95,6 +102,36 @@ struct PopoverView: View {
         f.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "'at' h:mm a"
             : now.timeIntervalSince(date) < 6 * 24 * 60 * 60 ? "EEEE 'at' h:mm a" : "MMM d 'at' h:mm a"
         return f.string(from: date)
+    }
+
+    // MARK: Can free
+
+    private func canFree(_ r: Reclaimable) -> some View {
+        let stale = r.isStale(now: state.now)
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(Bytes.string(r.totalBytes)) can be freed").font(.system(size: 13, weight: .semibold))
+                Spacer(minLength: 8)
+                Button("Clean up…", action: actions.cleanUp).buttonStyle(.plain).foregroundStyle(.tint).font(.system(size: 13))
+            }
+            ForEach(r.top(3), id: \.name) { c in
+                HStack(spacing: 10) {
+                    Text(c.name).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 6)
+                    Text(Bytes.string(c.bytes)).monospacedDigit().frame(width: 56, alignment: .trailing)
+                }
+                .font(.system(size: 13)).foregroundStyle(.secondary)
+            }
+            Text(Self.checked(r.generatedAt, now: state.now, stale: stale)).font(.caption).foregroundStyle(.tertiary)
+        }
+    }
+
+    private static func checked(_ date: Date, now: Date, stale: Bool) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        f.locale = Locale(identifier: "en_US")
+        let ago = now.timeIntervalSince(date) < 60 ? "just now" : f.localizedString(for: date, relativeTo: now)
+        return stale ? "Stale, checked \(ago)" : "Checked \(ago)"
     }
 
     // MARK: Projects

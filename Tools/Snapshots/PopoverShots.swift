@@ -76,7 +76,12 @@ enum DemoData {
                                                 latest: scans.first { $0.date > dropAt }!)
 
         return PopoverState(now: now, volume: samples.last, history: History(samples: samples, scans: scans, drops: attributed),
-                            trackedFolders: [folder], scanProgress: nil)
+                            trackedFolders: [folder], scanProgress: nil,
+                            reclaimable: Reclaimable(version: 1, generatedAt: now.addingTimeInterval(-2 * 3600), totalBytes: Int64(23.4 * gb),
+                                                     categories: [.init(name: "Simulators", bytes: Int64(11.2 * gb)),
+                                                                  .init(name: "Xcode DerivedData", bytes: Int64(7.9 * gb)),
+                                                                  .init(name: "npm cache", bytes: Int64(2.6 * gb)),
+                                                                  .init(name: "Homebrew", bytes: Int64(1.7 * gb))]))
     }
 }
 

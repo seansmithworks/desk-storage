@@ -24,6 +24,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
             scanNow: { [weak self] in self?.tracker.scan() },
             reveal: { path in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) },
             trackFolder: { [weak self] in self?.trackFolder() },
+            cleanUp: { [weak self] in self?.closePopover(); CleanupRunner.run() },
             showMenu: { [weak self] in self?.showMenuAtPointer() })
         let hosting = NSHostingController(rootView: PopoverRoot(tracker: tracker, actions: actions))
         hosting.sizingOptions = .preferredContentSize
@@ -179,7 +180,8 @@ struct PopoverRoot: View {
             PopoverView(state: PopoverState(now: context.date, volume: tracker.volume, history: tracker.history,
                                             trackedFolders: tracker.folders.map(\.path),
                                             scanProgress: tracker.scanProgress,
-                                            scanError: tracker.scanError),
+                                            scanError: tracker.scanError,
+                                            reclaimable: tracker.reclaimable),
                         actions: actions)
         }
     }

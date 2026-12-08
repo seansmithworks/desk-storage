@@ -15,6 +15,8 @@ final class Tracker {
     private(set) var scanProgress: ScanProgress?
     /// One plain line when the last scan couldn't read a tracked folder; nil after a clean scan.
     private(set) var scanError: String?
+    /// The cleanup script's last dry-run summary, read from its JSON; nil when there isn't one.
+    private(set) var reclaimable: Reclaimable?
 
     var stage: TrayStage { volume?.stage ?? .empty }
 
@@ -55,6 +57,7 @@ final class Tracker {
     /// Sample, prune once a day, scan if due.
     private func tick() {
         sample()
+        reclaimable = Reclaimable.load()
         if Date().timeIntervalSince(lastPrune) > 24 * 60 * 60 { prune() }
         if let last = history.scans.last?.date, Date().timeIntervalSince(last) < Self.scanInterval { return }
         scan()
@@ -63,6 +66,7 @@ final class Tracker {
     /// Updates the headline and icon without recording a sample (used when the popover opens).
     func refreshVolume() {
         if let s = VolumeSample.read() { volume = s }
+        reclaimable = Reclaimable.load()
     }
 
     /// Cheap: one volume query, recorded to history and checked for a drop.
