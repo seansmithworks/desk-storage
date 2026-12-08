@@ -10,12 +10,15 @@ enum FolderBookmarks {
         let saved = defaults.array(forKey: key) as? [Data] ?? []
         var urls: [URL] = []
         var refreshed: [Data] = []
+        var seen: Set<String> = []
         for data in saved {
             var stale = false
             guard let url = resolve(data, stale: &stale) else {
                 refreshed.append(data)
                 continue
             }
+            // Two bookmarks to one folder (an unresolved one that came back) count once; the duplicate is dropped.
+            guard seen.insert(pathKey(url)).inserted else { continue }
             if stale, url.startAccessingSecurityScopedResource() {
                 defer { url.stopAccessingSecurityScopedResource() }
                 refreshed.append(bookmark(url) ?? data)
@@ -28,12 +31,27 @@ enum FolderBookmarks {
         return urls
     }
 
-    /// Saves `urls` and keeps every saved bookmark that doesn't currently resolve.
-    static func save(_ urls: [URL], defaults: UserDefaults = .standard) {
+    /// Saves `urls` and keeps every saved bookmark that doesn't currently resolve, except one whose last known
+    /// path is a folder in `urls` (it was just re-added, so the old entry is stale).
+    static func save(_ urls: [URL], defaults: UserDefaults = .standard,
+                     resolves: (Data) -> Bool = { var s = false; return resolve($0, stale: &s) != nil }) {
         let saved = defaults.array(forKey: key) as? [Data] ?? []
-        var stale = false
-        let unresolved = saved.filter { resolve($0, stale: &stale) == nil }
+        let readded = Set(urls.map(pathKey))
+        let unresolved = saved.filter { data in
+            guard !resolves(data) else { return false }
+            guard let path = lastKnownPath(data) else { return true }
+            return !readded.contains(pathKey(URL(fileURLWithPath: path)))
+        }
         defaults.set(urls.compactMap(bookmark) + unresolved, forKey: key)
+    }
+
+    /// The path a bookmark pointed at when it was made; readable even when the folder can't be resolved.
+    private static func lastKnownPath(_ data: Data) -> String? {
+        try? URL.resourceValues(forKeys: [.pathKey], fromBookmarkData: data)?.path
+    }
+
+    private static func pathKey(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     private static func resolve(_ data: Data, stale: inout Bool) -> URL? {

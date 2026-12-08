@@ -69,9 +69,11 @@ enum FolderScanner {
     /// keeps its last known sizes instead of vanishing or reading as zero and then new.
     static func carryingForward(_ scan: ProjectScan, from previous: ProjectScan?, unreadable: [URL]) -> ProjectScan {
         guard let previous, !unreadable.isEmpty else { return scan }
-        let prefixes = unreadable.map { $0.path + "/" }
+        let parents = Set(unreadable.map { $0.standardizedFileURL.path })
         var merged = scan
-        merged.projects += previous.projects.filter { project in prefixes.contains { project.path.hasPrefix($0) } }
+        merged.projects += previous.projects.filter { project in
+            parents.contains(URL(fileURLWithPath: project.path).deletingLastPathComponent().standardizedFileURL.path)
+        }
         return merged
     }
 

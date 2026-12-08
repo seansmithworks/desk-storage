@@ -18,6 +18,7 @@ final class Tracker {
 
     var stage: TrayStage { volume?.stage ?? .empty }
 
+    @ObservationIgnored private var unreadable: [URL] = []
     @ObservationIgnored private let store: HistoryStore
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -106,7 +107,9 @@ final class Tracker {
 
     private func finish(_ outcome: FolderScanner.Outcome, parents: [URL]) {
         defer { scanProgress = nil }
-        scanError = FolderScanner.errorLine(unreadable: outcome.unreadable)
+        // A folder stopped being tracked while the scan ran must not be named.
+        unreadable = outcome.unreadable.filter { folders.contains($0) }
+        scanError = FolderScanner.errorLine(unreadable: unreadable)
         // Nothing readable: keep the last good scan rather than storing an empty one.
         guard outcome.unreadable.count < parents.count else { return }
         let previous = history.scans.last
@@ -132,6 +135,8 @@ final class Tracker {
 
     func remove(_ url: URL) {
         folders.removeAll { $0 == url }
+        unreadable.removeAll { $0 == url }
+        scanError = FolderScanner.errorLine(unreadable: unreadable)
         FolderBookmarks.save(folders)
     }
 }

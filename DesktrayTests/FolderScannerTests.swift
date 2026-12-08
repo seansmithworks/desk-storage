@@ -79,6 +79,17 @@ final class FolderScannerTests: XCTestCase {
         XCTAssertEqual(growth.first { $0.name == "beta" }?.bytes, 0)   // not new growth
     }
 
+    func testCarryForwardIgnoresProjectsOfNestedTrackedFolders() {
+        let outer = root.appendingPathComponent("outer")
+        let inner = outer.appendingPathComponent("inner")   // tracked too, and readable this time
+        let before = ProjectScan(date: Date(timeIntervalSince1970: 0), projects: [
+            ProjectSize(path: outer.path + "/x", name: "x", bytes: 10),
+            ProjectSize(path: inner.path + "/p", name: "p", bytes: 20)])
+        let fresh = ProjectScan(date: Date(), projects: [ProjectSize(path: inner.path + "/p", name: "p", bytes: 25)])
+        let merged = FolderScanner.carryingForward(fresh, from: before, unreadable: [outer])
+        XCTAssertEqual(merged.projects.map(\.path).sorted(), [inner.path + "/p", outer.path + "/x"])
+    }
+
     func testErrorLineNamesTheFolder() {
         XCTAssertNil(FolderScanner.errorLine(unreadable: []))
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Code")
