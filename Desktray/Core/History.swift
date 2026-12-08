@@ -1,0 +1,113 @@
+import Foundation
+
+/// One measured project: an immediate subfolder of a tracked folder.
+struct ProjectSize: Codable, Equatable {
+    var path: String
+    var name: String
+    /// Allocated bytes on disk.
+    var bytes: Int64
+}
+
+/// Every project's size from one scan of all tracked folders.
+struct ProjectScan: Codable, Equatable {
+    var date: Date
+    var projects: [ProjectSize]
+}
+
+/// Free space fell sharply between samples. Attributed to the projects that grew most by the next scan.
+struct DropEvent: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var start: Date
+    var end: Date
+    var fromAvailable: Int64
+    var toAvailable: Int64
+    /// Nil until the next scan; empty when no tracked project grew.
+    var attributedTo: [String]?
+
+    var bytes: Int64 { fromAvailable - toAvailable }
+}
+
+struct History: Equatable {
+    var samples: [VolumeSample] = []
+    var scans: [ProjectScan] = []
+    var drops: [DropEvent] = []
+
+    static let retention: TimeInterval = 90 * 24 * 60 * 60
+
+    /// Drops everything older than the retention window.
+    func pruned(now: Date = Date()) -> History {
+        let cutoff = now.addingTimeInterval(-Self.retention)
+        return History(samples: samples.filter { $0.date >= cutoff },
+                       scans: scans.filter { $0.date >= cutoff },
+                       drops: drops.filter { $0.end >= cutoff })
+    }
+}
+
+/// JSON-lines files in one directory (Application Support in the app). Samples and scans are appended
+/// a line at a time; drops are small and rewritten whole. A torn last line from a crash is skipped on load.
+final class HistoryStore {
+    let directory: URL
+    private var samplesURL: URL { directory.appendingPathComponent("samples.jsonl") }
+    private var scansURL: URL { directory.appendingPathComponent("scans.jsonl") }
+    private var dropsURL: URL { directory.appendingPathComponent("drops.jsonl") }
+
+    private let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .secondsSince1970
+        e.outputFormatting = .sortedKeys
+        return e
+    }()
+    private let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .secondsSince1970
+        return d
+    }()
+
+    init(directory: URL) {
+        self.directory = directory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    func load() -> History {
+        History(samples: read(samplesURL), scans: read(scansURL), drops: read(dropsURL))
+    }
+
+    func append(_ sample: VolumeSample) { append(sample, to: samplesURL) }
+    func append(_ scan: ProjectScan) { append(scan, to: scansURL) }
+    func save(drops: [DropEvent]) { write(drops, to: dropsURL) }
+
+    /// Rewrites every file from `history` (used after pruning).
+    func replace(with history: History) {
+        write(history.samples, to: samplesURL)
+        write(history.scans, to: scansURL)
+        write(history.drops, to: dropsURL)
+    }
+
+    private func read<T: Decodable>(_ url: URL) -> [T] {
+        guard let data = try? Data(contentsOf: url) else { return [] }
+        return data.split(separator: UInt8(ascii: "\n")).compactMap { try? decoder.decode(T.self, from: Data($0)) }
+    }
+
+    private func line<T: Encodable>(_ value: T) -> Data? {
+        guard var data = try? encoder.encode(value) else { return nil }
+        data.append(UInt8(ascii: "\n"))
+        return data
+    }
+
+    private func append<T: Encodable>(_ value: T, to url: URL) {
+        guard let data = line(value) else { return }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private func write<T: Encodable>(_ values: [T], to url: URL) {
+        var data = Data()
+        for value in values { if let l = line(value) { data.append(l) } }
+        try? data.write(to: url, options: .atomic)
+    }
+}
