@@ -13,6 +13,8 @@ final class Tracker {
     private(set) var volume: VolumeSample?
     private(set) var folders: [URL] = []
     private(set) var scanProgress: ScanProgress?
+    /// One plain line when the last scan couldn't read a tracked folder; nil after a clean scan.
+    private(set) var scanError: String?
 
     var stage: TrayStage { volume?.stage ?? .empty }
 
@@ -91,16 +93,24 @@ final class Tracker {
         scanProgress = ScanProgress(done: 0, total: 0)
         scanQueue.async { [weak self] in
             let accessing = parents.map { $0.startAccessingSecurityScopedResource() }
-            let result = FolderScanner.scan(parents: parents, progress: { done, total in
+            let granted = zip(parents, accessing).filter { $0.1 }.map(\.0)
+            let denied = zip(parents, accessing).filter { !$0.1 }.map(\.0)
+            var result = FolderScanner.measure(parents: granted, progress: { done, total in
                 DispatchQueue.main.async { self?.scanProgress = ScanProgress(done: done, total: total) }
             })
-            for (url, ok) in zip(parents, accessing) where ok { url.stopAccessingSecurityScopedResource() }
-            DispatchQueue.main.async { self?.finish(result) }
+            result.unreadable += denied
+            for url in granted { url.stopAccessingSecurityScopedResource() }
+            DispatchQueue.main.async { self?.finish(result, parents: parents) }
         }
     }
 
-    private func finish(_ scan: ProjectScan) {
+    private func finish(_ outcome: FolderScanner.Outcome, parents: [URL]) {
+        defer { scanProgress = nil }
+        scanError = FolderScanner.errorLine(unreadable: outcome.unreadable)
+        // Nothing readable: keep the last good scan rather than storing an empty one.
+        guard outcome.unreadable.count < parents.count else { return }
         let previous = history.scans.last
+        let scan = FolderScanner.carryingForward(outcome.scan, from: previous, unreadable: outcome.unreadable)
         history.scans.append(scan)
         store.append(scan)
         let drops = DropDetector.attribute(history.drops, previous: previous, latest: scan)
@@ -108,7 +118,6 @@ final class Tracker {
             history.drops = drops
             store.save(drops: drops)
         }
-        scanProgress = nil
     }
 
     // MARK: Folders

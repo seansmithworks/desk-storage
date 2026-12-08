@@ -178,7 +178,8 @@ struct PopoverRoot: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             PopoverView(state: PopoverState(now: context.date, volume: tracker.volume, history: tracker.history,
                                             trackedFolders: tracker.folders.map(\.path),
-                                            scanProgress: tracker.scanProgress),
+                                            scanProgress: tracker.scanProgress,
+                                            scanError: tracker.scanError),
                         actions: actions)
         }
     }

@@ -4,10 +4,11 @@ import Foundation
 /// Synchronous and read-only; call it off the main thread.
 enum FolderScanner {
     /// Immediate subfolders of `parent`, skipping hidden ones, symlinks and packages, sorted by name.
-    static func projects(in parent: URL) -> [URL] {
+    /// Nil when the folder can't be read at all, which is different from a folder with no projects in it.
+    static func projects(in parent: URL) -> [URL]? {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .isPackageKey]
-        let children = (try? FileManager.default.contentsOfDirectory(
-            at: parent, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles])) ?? []
+        guard let children = try? FileManager.default.contentsOfDirectory(
+            at: parent, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return nil }
         return children.filter { url in
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { return false }
             return v.isDirectory == true && v.isSymbolicLink != true && v.isPackage != true
@@ -34,10 +35,26 @@ enum FolderScanner {
         return total
     }
 
+    /// What a scan measured, and which parents it could not read.
+    struct Outcome {
+        var scan: ProjectScan
+        var unreadable: [URL]
+    }
+
     /// Measures every project under every parent. `progress(done, total)` is called after each project.
     static func scan(parents: [URL], now: Date = Date(), isCancelled: () -> Bool = { false },
                      progress: (Int, Int) -> Void = { _, _ in }) -> ProjectScan {
-        let projects = parents.flatMap { projects(in: $0) }
+        measure(parents: parents, now: now, isCancelled: isCancelled, progress: progress).scan
+    }
+
+    /// Like `scan`, but also reports the parents it couldn't read, which contribute no projects.
+    static func measure(parents: [URL], now: Date = Date(), isCancelled: () -> Bool = { false },
+                        progress: (Int, Int) -> Void = { _, _ in }) -> Outcome {
+        var unreadable: [URL] = []
+        var projects: [URL] = []
+        for parent in parents {
+            if let found = Self.projects(in: parent) { projects += found } else { unreadable.append(parent) }
+        }
         var sizes: [ProjectSize] = []
         for (i, project) in projects.enumerated() {
             if isCancelled() { break }
@@ -45,6 +62,25 @@ enum FolderScanner {
                                      bytes: allocatedSize(of: project, isCancelled: isCancelled)))
             progress(i + 1, projects.count)
         }
-        return ProjectScan(date: now, projects: sizes)
+        return Outcome(scan: ProjectScan(date: now, projects: sizes), unreadable: unreadable)
+    }
+
+    /// Adds `previous` sizes for projects under `unreadable` parents, so a parent that couldn't be read this time
+    /// keeps its last known sizes instead of vanishing or reading as zero and then new.
+    static func carryingForward(_ scan: ProjectScan, from previous: ProjectScan?, unreadable: [URL]) -> ProjectScan {
+        guard let previous, !unreadable.isEmpty else { return scan }
+        let prefixes = unreadable.map { $0.path + "/" }
+        var merged = scan
+        merged.projects += previous.projects.filter { project in prefixes.contains { project.path.hasPrefix($0) } }
+        return merged
+    }
+
+    /// One plain line for the popover when tracked folders couldn't be read; nil when none failed.
+    static func errorLine(unreadable: [URL]) -> String? {
+        switch unreadable.count {
+        case 0: return nil
+        case 1: return "Can't read \((unreadable[0].path as NSString).abbreviatingWithTildeInPath). Track it again from the menu."
+        default: return "Can't read \(unreadable.count) tracked folders. Track them again from the menu."
+        }
     }
 }

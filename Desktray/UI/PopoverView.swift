@@ -8,6 +8,7 @@ struct PopoverState {
     var history: History
     var trackedFolders: [String]
     var scanProgress: ScanProgress?
+    var scanError: String?
 }
 
 struct ScanProgress: Equatable {
@@ -43,6 +44,9 @@ struct PopoverView: View {
                 .frame(height: 112)
             if let drop = latestDrop { dropNote(drop) }
             Divider()
+            if let error = state.scanError {
+                Text(error).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             projects
             Divider()
             footer

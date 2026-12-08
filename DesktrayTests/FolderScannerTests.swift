@@ -59,4 +59,29 @@ final class FolderScannerTests: XCTestCase {
         let scan = FolderScanner.scan(parents: [root], isCancelled: { true })
         XCTAssertTrue(scan.projects.isEmpty)
     }
+
+    func testUnreadableParentContributesNothingAndKeepsItsLastSizes() throws {
+        try file("good/alpha/a.bin", bytes: 100)
+        let good = root.appendingPathComponent("good")
+        let gone = root.appendingPathComponent("gone")   // never created: can't be read
+        let outcome = FolderScanner.measure(parents: [good, gone])
+        XCTAssertEqual(outcome.unreadable, [gone])
+        XCTAssertEqual(outcome.scan.projects.map(\.name), ["alpha"])
+
+        let before = ProjectScan(date: Date(timeIntervalSince1970: 0), projects: [
+            ProjectSize(path: gone.path + "/beta", name: "beta", bytes: 5_000),
+            ProjectSize(path: good.path + "/alpha", name: "alpha", bytes: 1)])
+        let merged = FolderScanner.carryingForward(outcome.scan, from: before, unreadable: outcome.unreadable)
+        let sizes = Dictionary(uniqueKeysWithValues: merged.projects.map { ($0.name, $0.bytes) })
+        XCTAssertEqual(sizes["beta"], 5_000)          // carried forward, not zero
+        XCTAssertEqual(merged.projects.count, 2)      // alpha is the fresh measurement only
+        let growth = Growth.growth(from: before, to: merged)
+        XCTAssertEqual(growth.first { $0.name == "beta" }?.bytes, 0)   // not new growth
+    }
+
+    func testErrorLineNamesTheFolder() {
+        XCTAssertNil(FolderScanner.errorLine(unreadable: []))
+        let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Code")
+        XCTAssertEqual(FolderScanner.errorLine(unreadable: [home]), "Can't read ~/Code. Track it again from the menu.")
+    }
 }
