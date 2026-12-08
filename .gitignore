@@ -13,3 +13,4 @@ dist/
 *.mobileprovision
 .claude/worktrees/
 .claude/settings.local.json
+.mild2wild/
