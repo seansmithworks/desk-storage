@@ -34,6 +34,7 @@ targets:
     sources:
       - DesktrayTests
       - Desktray/Core
+      - Desktray/App/FolderBookmarks.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.desktray.tests
