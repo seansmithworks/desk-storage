@@ -223,11 +223,14 @@ struct Sparkline: View {
     var body: some View {
         Canvas { ctx, size in
             guard let lo = points.min(), let hi = points.max() else { return }
-            let span = Double(max(hi - lo, 1))
+            // Floor the vertical span at 5% of the size (and 50 MB) so scan-to-scan jitter draws nearly flat.
+            let floor = max(Double(hi) * 0.05, 50_000_000)
+            let span = max(Double(hi - lo), floor)
+            let base = Double(lo) - (span - Double(hi - lo)) / 2
             let step = points.count > 1 ? size.width / CGFloat(points.count - 1) : 0
             var path = Path()
             for (i, p) in points.enumerated() {
-                let y = hi == lo ? size.height / 2 : size.height * (1 - CGFloat(Double(p - lo) / span))
+                let y = size.height * (1 - CGFloat((Double(p) - base) / span))
                 let pt = CGPoint(x: points.count > 1 ? CGFloat(i) * step : 0, y: y)
                 i == 0 ? path.move(to: pt) : path.addLine(to: pt)
             }
@@ -248,16 +251,26 @@ struct FreeSpaceChart: View {
 
     private var start: Date { now.addingTimeInterval(-period.interval) }
 
+    /// GB range around the data with some headroom, at least 10 GB tall so small wobbles stay small.
+    private static func domain(_ points: [VolumeSample]) -> ClosedRange<Double> {
+        let values = points.map { Bytes.gigabytes($0.available) }
+        guard let lo = values.min(), let hi = values.max() else { return 0...1 }
+        let pad = max((hi - lo) * 0.25, 5)
+        return max(0, lo - pad)...(hi + pad)
+    }
+
     var body: some View {
         let points = Downsample.samples(samples.filter { $0.date >= start }, buckets: Self.maxPoints)
         let marks = drops.filter { $0.start >= start }
+        let domain = Self.domain(points)
         if points.count < 2 {
             RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.05))
                 .overlay(Text("Collecting free-space history…").font(.caption).foregroundStyle(.secondary))
         } else {
             Chart {
                 ForEach(points, id: \.date) { s in
-                    AreaMark(x: .value("Time", s.date), y: .value("Free", Bytes.gigabytes(s.available)))
+                    AreaMark(x: .value("Time", s.date), yStart: .value("Floor", domain.lowerBound),
+                             yEnd: .value("Free", Bytes.gigabytes(s.available)))
                         .foregroundStyle(.linearGradient(colors: [Color.accentColor.opacity(0.25), Color.accentColor.opacity(0.02)],
                                                          startPoint: .top, endPoint: .bottom))
                         .interpolationMethod(.monotone)
@@ -270,13 +283,13 @@ struct FreeSpaceChart: View {
                     RuleMark(x: .value("Drop", d.start))
                         .foregroundStyle(.orange)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                        .annotation(position: .top, alignment: .center, spacing: 2) {
+                        .annotation(position: .trailing, alignment: .top, spacing: 3) {
                             Text("−" + Bytes.string(d.bytes)).font(.system(size: 9, weight: .medium)).foregroundStyle(.orange)
                         }
                 }
             }
             .chartXScale(domain: start...now)
-            .chartYScale(domain: .automatic(includesZero: false))
+            .chartYScale(domain: domain)
             .chartYAxis {
                 AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { value in
                     AxisGridLine()
