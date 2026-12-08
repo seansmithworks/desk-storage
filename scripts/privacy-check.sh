@@ -1,6 +1,6 @@
 #!/bin/bash
 # Privacy gate. Fails (non-zero) if shipped artifacts leak local identity, or if tracked files hold secrets.
-#   privacy-check.sh              scan dist/ (zips, DMGs)
+#   privacy-check.sh              scan dist/ (zips, DMGs); falls back to --repo when dist/ is empty
 #   privacy-check.sh PATH...      scan the given files/dirs/.zip/.dmg instead
 #   privacy-check.sh --repo       scan history for secrets, and tracked files (images included) for local identity
 set -euo pipefail
@@ -93,12 +93,15 @@ else
   else
     targets=()
     for f in dist/*.zip dist/*.dmg; do [ -e "$f" ] && targets+=("$f"); done
-    [ ${#targets[@]} -gt 0 ] || { echo "privacy-check: nothing in dist/ to scan" >&2; exit 2; }
+    if [ ${#targets[@]} -eq 0 ]; then
+      echo "privacy-check: nothing in dist/, scanning the repo instead"
+      scan_repo
+    fi
   fi
-  for t in "${targets[@]}"; do
+  for t in ${targets[@]+"${targets[@]}"}; do
     [ -e "$t" ] || { echo "privacy-check: target not found: $t" >&2; exit 2; }
   done
-  for t in "${targets[@]}"; do scan_target "$t"; done
+  for t in ${targets[@]+"${targets[@]}"}; do scan_target "$t"; done
 fi
 
 if [ "$fail" -ne 0 ]; then

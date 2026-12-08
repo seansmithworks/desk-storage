@@ -5,10 +5,10 @@ description: Verify the Disk Storage macOS menu bar app (AppKit NSStatusItem, di
 
 # verify: Disk Storage
 
-Surface: macOS menu bar app (LSUIElement, no Dock icon). Driver: `.claude/skills/verify/run.sh`. Evidence dir: `/private/tmp/claude-501/diskstorage-verify/`. Build output: `/private/tmp/claude-501/diskstorage-verify-dd` (separate DerivedData, so a reviewer's `xcodebuild` in the repo never collides).
+Surface: macOS menu bar app (LSUIElement, no Dock icon). Driver: `.claude/skills/verify/run.sh`. Evidence dir: `$TMPDIR/diskstorage-verify/` (falls back to `/tmp`; `run.sh up` prints the resolved path as `evidence=`). Build output: `$TMPDIR/diskstorage-verify-dd` (separate DerivedData, so a reviewer's `xcodebuild` in the repo never collides).
 
 ## Launch
-`run.sh up` builds Debug (`xcodebuild -project DiskStorage.xcodeproj -scheme DiskStorage -derivedDataPath /private/tmp/claude-501/diskstorage-verify-dd`), then launches that exact `.app` with `open -n`. Prints `UP pid=...`. Refuses to start if another Disk Storage (e.g. an installed copy) is running; it never kills one. `DiskStorage.xcodeproj` is gitignored; run `xcodegen generate` first if it is missing.
+`run.sh up` builds Debug (`xcodebuild -project DiskStorage.xcodeproj -scheme DiskStorage -derivedDataPath $TMPDIR/diskstorage-verify-dd`), then launches that exact `.app` with `open -n`. Prints `UP pid=...`. Refuses to start if another Disk Storage (e.g. an installed copy) is running; it never kills one. `DiskStorage.xcodeproj` is gitignored; run `xcodegen generate` first if it is missing.
 
 ## Doctor
 `run.sh doctor`: recorded pid alive and is our build, the status item exists, and its accessibility description matches `N GB free`. Prints `OK pid=...: Disk Storage: 123 GB free`.

@@ -2,8 +2,9 @@
 # Mechanical verify steps for Disk Storage (menu bar disk tray). Usage: run.sh up|doctor|menu|popover|down
 set -u
 REPO="$(cd "$(dirname "$0")/../../.." && pwd)"
-EV="/private/tmp/claude-501/diskstorage-verify"
-DD="/private/tmp/claude-501/diskstorage-verify-dd"
+TMPBASE="${TMPDIR:-/tmp}"; TMPBASE="${TMPBASE%/}"
+EV="$TMPBASE/diskstorage-verify"
+DD="$TMPBASE/diskstorage-verify-dd"
 APP="$DD/Build/Products/Debug/DiskStorage.app"
 BIN="$APP/Contents/MacOS/DiskStorage"
 PIDF="$EV/pid"

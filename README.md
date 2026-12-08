@@ -17,13 +17,17 @@ Click it for the details:
 
 Free space is sampled every 15 minutes and on wake. Projects are measured every 6 hours, or when you click Scan Now. History is kept for 90 days.
 
-Can free: if you use the `disk-cleanup.sh` dry-run (`--json ~/.local/state/disk-storage/reclaimable.json`), the popover adds a short "can be freed" section from that file, with a Clean up… button that opens Claude in your terminal (Ghostties, else Terminal) running `/disk-cleanup`. Without the file the section is hidden.
+Optional disk-cleanup integration ("Can free"): if you use the `disk-cleanup.sh` dry-run (`--json ~/.local/state/disk-storage/reclaimable.json`), the popover adds a short "can be freed" section from that file, with a Clean up… button that opens Claude in your terminal (Ghostties, else Terminal) running `/disk-cleanup`. The section appears only if `~/.local/state/disk-storage/reclaimable.json` exists; without it, it is hidden.
 
 Read-only: Disk Storage never deletes or moves anything. No network. Nothing collected.
 
 ## Requirements
 
 macOS 14 or later.
+
+## Install
+
+Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). `scripts/install.sh` builds a Release build and installs it to `/Applications`. See below.
 
 ## Build from source
 
