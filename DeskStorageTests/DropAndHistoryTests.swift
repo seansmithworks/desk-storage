@@ -105,4 +105,18 @@ final class DropAndHistoryTests: XCTestCase {
         store.replace(with: History(samples: [s2], scans: [], drops: []))
         XCTAssertEqual(store.load(), History(samples: [s2], scans: [], drops: []))
     }
+
+    func testAppendAfterATornLineStartsAFreshLine() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = HistoryStore(directory: dir)
+        let s1 = sample(0, freeGB: 60), s2 = sample(15, freeGB: 50)
+        store.append(s1)
+        let handle = try FileHandle(forWritingTo: dir.appendingPathComponent("samples.jsonl"))
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data("{\"date\":17".utf8))
+        try handle.close()
+        store.append(s2)
+        XCTAssertEqual(store.load().samples, [s1, s2])
+    }
 }

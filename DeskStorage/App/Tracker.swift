@@ -14,13 +14,13 @@ final class Tracker {
     private(set) var folders: [URL] = []
     private(set) var scanProgress: ScanProgress?
     /// One plain line when the last scan couldn't read a tracked folder; nil after a clean scan.
-    private(set) var scanError: String?
+    var scanError: String? { FolderScanner.errorLine(unreadable: unreadable) }
     /// The cleanup script's last dry-run summary, read from its JSON; nil when there isn't one.
     private(set) var reclaimable: Reclaimable?
 
     var stage: TrayStage { volume?.stage ?? .empty }
 
-    @ObservationIgnored private var unreadable: [URL] = []
+    private var unreadable: [URL] = []
     @ObservationIgnored private let store: HistoryStore
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
@@ -57,7 +57,6 @@ final class Tracker {
     /// Sample, prune once a day, scan if due.
     private func tick() {
         sample()
-        reclaimable = Reclaimable.load()
         if Date().timeIntervalSince(lastPrune) > 24 * 60 * 60 { prune() }
         if let last = history.scans.last?.date, Date().timeIntervalSince(last) < Self.scanInterval { return }
         scan()
@@ -75,7 +74,8 @@ final class Tracker {
         volume = s
         history.samples.append(s)
         store.append(s)
-        let drops = DropDetector.update(history.drops, samples: Array(history.samples.suffix(16)))
+        let cutoff = s.date.addingTimeInterval(-DropDetector.window)
+        let drops = DropDetector.update(history.drops, samples: history.samples.filter { $0.date >= cutoff })
         if drops != history.drops {
             history.drops = drops
             store.save(drops: drops)
@@ -113,11 +113,16 @@ final class Tracker {
         defer { scanProgress = nil }
         // A folder stopped being tracked while the scan ran must not be named.
         unreadable = outcome.unreadable.filter { folders.contains($0) }
-        scanError = FolderScanner.errorLine(unreadable: unreadable)
         // Nothing readable: keep the last good scan rather than storing an empty one.
         guard outcome.unreadable.count < parents.count else { return }
         let previous = history.scans.last
-        let scan = FolderScanner.carryingForward(outcome.scan, from: previous, unreadable: outcome.unreadable)
+        var scan = FolderScanner.carryingForward(outcome.scan, from: previous, unreadable: outcome.unreadable)
+        // Projects of a folder removed mid-scan aren't stored, so no drop can name them.
+        let current = folders.map { $0.standardizedFileURL.path }
+        scan.projects.removeAll { project in
+            let parent = URL(fileURLWithPath: project.path).deletingLastPathComponent().standardizedFileURL.path
+            return !current.contains(parent)
+        }
         history.scans.append(scan)
         store.append(scan)
         let drops = DropDetector.attribute(history.drops, previous: previous, latest: scan)
@@ -140,7 +145,6 @@ final class Tracker {
     func remove(_ url: URL) {
         folders.removeAll { $0 == url }
         unreadable.removeAll { $0 == url }
-        scanError = FolderScanner.errorLine(unreadable: unreadable)
         FolderBookmarks.save(folders)
     }
 }

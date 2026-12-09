@@ -9,7 +9,11 @@ enum CleanupRunner {
             NSLog("Clean up: cleanup.command missing from the app bundle")
             return
         }
-        NSWorkspace.shared.open([script], withApplicationAt: CleanupLauncher.terminalURL(),
+        guard let terminal = CleanupLauncher.terminalURL() else {
+            NSLog("Clean up: no terminal app found")
+            return
+        }
+        NSWorkspace.shared.open([script], withApplicationAt: terminal,
                                 configuration: NSWorkspace.OpenConfiguration()) { _, error in
             if let error { NSLog("Clean up: terminal launch failed: \(error)") }
         }

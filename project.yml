@@ -24,8 +24,8 @@ targets:
         com.apple.security.app-sandbox: true
         com.apple.security.files.user-selected.read-only: true
         com.apple.security.files.bookmarks.app-scope: true
-        # Read-only: the cleanup script's JSON summary lives here.
-        com.apple.security.temporary-exception.files.home-relative-path.read-only: [/.local/state/desk-storage/]
+        # Read-only: just the cleanup script's JSON summary.
+        com.apple.security.temporary-exception.files.home-relative-path.read-only: [/.local/state/desk-storage/reclaimable.json]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage

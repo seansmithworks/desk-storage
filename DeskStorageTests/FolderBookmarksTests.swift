@@ -71,4 +71,15 @@ final class FolderBookmarksTests: XCTestCase {
         XCTAssertEqual(FolderBookmarks.load(defaults: defaults).count, 1)
         XCTAssertEqual((defaults.array(forKey: key) as? [Data])?.count, 1)
     }
+
+    func testSaveKeepsOldBookmarkWhenAFolderCannotBeBookmarked() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("DeskStorageBM-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        FolderBookmarks.save([dir], defaults: defaults, resolves: { _ in true })
+        let saved = defaults.array(forKey: key) as? [Data]
+        XCTAssertEqual(saved?.count, 1)
+        FolderBookmarks.save([dir], defaults: defaults, resolves: { _ in true }, bookmark: { _ in nil })
+        XCTAssertEqual(defaults.array(forKey: key) as? [Data], saved)
+    }
 }

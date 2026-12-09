@@ -16,6 +16,7 @@ Surface: macOS menu bar app (LSUIElement, no Dock icon). Driver: `.claude/skills
 ## Drive
 - `run.sh menu`: Control-clicks the status item, prints the menu item names (expect `Track Folder…`, `Launch at Login`, `Quit DeskStorage`, plus `Stop Tracking` once folders are tracked), then presses Esc.
 - `run.sh popover`: left-clicks the status item, screenshots the popover frame to `popover.png` in the evidence dir, then closes it. Look at the image; the file existing proves nothing.
+- `run.sh perf`: after `popover`, opens the popover once for a baseline, twice more, and fails if memory grows more than 2 MB across opens (leak), exceeds 60 MB, or idle CPU does not round to 0%. The first open loads SwiftUI and Charts (about +20 MB) once; that is expected.
 
 ## Click safety
 Every synthesized click goes through the compiled `click` helper, which takes the target point plus the frame it must land in and exits 3 without clicking if the point is outside. The frame is re-read from System Events immediately before each click. Only the DeskStorage status item (and its popover frame) is ever a target. A skipped click prints `SKIP`. Never click elsewhere.

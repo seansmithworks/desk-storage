@@ -95,19 +95,33 @@ final class HistoryStore {
     }
 
     private func append<T: Encodable>(_ value: T, to url: URL) {
-        guard let data = line(value) else { return }
-        if let handle = try? FileHandle(forWritingTo: url) {
+        guard var data = line(value) else { return }
+        let fm = FileManager.default
+        if !fm.fileExists(atPath: url.path), !fm.createFile(atPath: url.path, contents: nil) {
+            NSLog("History: couldn't create \(url.lastPathComponent)")
+            return
+        }
+        do {
+            let handle = try FileHandle(forUpdating: url)
             defer { try? handle.close() }
-            _ = try? handle.seekToEnd()
-            try? handle.write(contentsOf: data)
-        } else {
-            try? data.write(to: url, options: .atomic)
+            let end = try handle.seekToEnd()
+            // A torn last line (crash mid-write) has no newline; start a fresh line so this one isn't glued onto it.
+            if end > 0 {
+                try handle.seek(toOffset: end - 1)
+                if try handle.read(upToCount: 1) != Data([UInt8(ascii: "\n")]) { data.insert(UInt8(ascii: "\n"), at: 0) }
+                try handle.seekToEnd()
+            }
+            try handle.write(contentsOf: data)
+        } catch {
+            NSLog("History: append to \(url.lastPathComponent) failed: \(error)")
         }
     }
 
     private func write<T: Encodable>(_ values: [T], to url: URL) {
         var data = Data()
         for value in values { if let l = line(value) { data.append(l) } }
-        try? data.write(to: url, options: .atomic)
+        do { try data.write(to: url, options: .atomic) } catch {
+            NSLog("History: write to \(url.lastPathComponent) failed: \(error)")
+        }
     }
 }

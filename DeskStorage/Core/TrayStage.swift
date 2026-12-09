@@ -1,6 +1,6 @@
 import Foundation
 
-/// How full the boot volume is, shown as the menu bar tray filling up with paper.
+/// How full the boot volume is, shown as books between bookends in the menu bar.
 enum TrayStage: Equatable, CaseIterable {
     case empty, low, tall, overflowing
 
@@ -14,5 +14,15 @@ enum TrayStage: Equatable, CaseIterable {
         if used >= tallFrom { return .tall }
         if used >= lowFrom { return .low }
         return .empty
+    }
+
+    /// Plain words for VoiceOver.
+    var word: String {
+        switch self {
+        case .empty: return "plenty of space"
+        case .low: return "filling up"
+        case .tall: return "getting full"
+        case .overflowing: return "almost full"
+        }
     }
 }

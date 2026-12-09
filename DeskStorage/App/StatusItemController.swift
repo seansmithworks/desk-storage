@@ -45,7 +45,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         let stage = tracker.stage
         statusItem.button?.image = TrayIcon.image(for: stage)
         let free = tracker.volume.map { "\(Bytes.string($0.available)) free" } ?? "free space unknown"
-        statusItem.button?.setAccessibilityLabel("\(Self.appName): \(free)")
+        statusItem.button?.setAccessibilityLabel("\(Self.appName): \(free), \(stage.word)")
         // Re-arm: observation tracking fires once per change.
         withObservationTracking {
             _ = tracker.stage
@@ -74,7 +74,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     private func showPopover() {
         guard let button = statusItem.button else { return }
         tracker.refreshVolume()
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         // Clicks in other apps close it; clicks in our own windows close it unless they land in the popover.
@@ -111,9 +111,9 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         menu.addItem(item("Track Folder…", #selector(trackFolderClicked)))
         if !tracker.folders.isEmpty {
             let submenu = NSMenu()
-            for (index, url) in tracker.folders.enumerated() {
+            for url in tracker.folders {
                 let entry = item(url.lastPathComponent, #selector(stopTracking(_:)))
-                entry.tag = index
+                entry.representedObject = url
                 entry.toolTip = url.path
                 submenu.addItem(entry)
             }
@@ -149,14 +149,14 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         panel.allowsMultipleSelection = true
         panel.prompt = "Track"
         panel.message = "Choose a folder. Each folder inside it is tracked as a project."
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         guard panel.runModal() == .OK else { return }
         tracker.add(panel.urls)
     }
 
     @objc private func stopTracking(_ sender: NSMenuItem) {
-        guard tracker.folders.indices.contains(sender.tag) else { return }
-        tracker.remove(tracker.folders[sender.tag])
+        guard let url = sender.representedObject as? URL else { return }
+        tracker.remove(url)
     }
 
     @objc private func toggleLaunchAtLogin() {

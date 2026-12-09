@@ -23,16 +23,22 @@ struct Reclaimable: Decodable, Equatable {
 
     func isStale(now: Date) -> Bool { now.timeIntervalSince(generatedAt) > Self.staleAfter }
 
-    /// nil for a missing file, bad JSON, or a version this app doesn't know.
+    /// The file is outside the app's control; anything bigger than this is refused unread.
+    static let maxFileBytes = 1_000_000
+
+    /// nil for a missing file, bad JSON, a version this app doesn't know, or negative sizes.
     static func decode(_ data: Data) -> Reclaimable? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let value = try? decoder.decode(Reclaimable.self, from: data), value.version == 1 else { return nil }
+        guard let value = try? decoder.decode(Reclaimable.self, from: data), value.version == 1,
+              value.totalBytes >= 0, value.categories.allSatisfy({ $0.bytes >= 0 }) else { return nil }
         return value
     }
 
     static func load(from url: URL = defaultURL) -> Reclaimable? {
-        (try? Data(contentsOf: url)).flatMap(decode)
+        guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int,
+              size <= maxFileBytes else { return nil }
+        return (try? Data(contentsOf: url)).flatMap(decode)
     }
 
     /// `~/.local/state/desk-storage/reclaimable.json` in the real home. NSHomeDirectory() points into

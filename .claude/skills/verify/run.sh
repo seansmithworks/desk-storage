@@ -77,7 +77,7 @@ doctor)
 menu)
   build_click || exit 1
   CLICK_MOD=ctrl click_item; RC=$?
-  [ $RC = 0 ] || { [ $RC = 3 ] && exit 3; exit $RC; }
+  [ $RC = 0 ] || exit $RC
   ITEMS=""
   for i in $(seq 1 15); do
     ITEMS="$(osascript -e 'tell application "System Events" to tell process "DeskStorage" to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2' 2>/dev/null)" && break
@@ -102,6 +102,20 @@ popover)
   osascript -e 'tell application "System Events" to key code 53' >/dev/null 2>&1; sleep 0.5
   if [ -n "$(popover_frame)" ]; then CLICK_MOD= click_item >/dev/null; sleep 0.5; fi
   ;;
+perf)
+  # Budgets from CLAUDE.md: no growth across repeated popover opens (leak check), footprint under 60 MB, idle CPU rounds to 0%.
+  P="$(cat "$PIDF" 2>/dev/null)"
+  [ -n "$P" ] && kill -0 "$P" 2>/dev/null || { echo "FAIL: recorded pid not alive"; exit 1; }
+  fp() { footprint "$P" 2>/dev/null | awk '/phys_footprint:/ {m = ($3 == "GB") ? $2 * 1024 : ($3 == "KB") ? $2 / 1024 : $2; printf "%d", m; exit}'; }
+  "$0" popover >/dev/null || { echo "FAIL: popover for perf"; exit 1; }; sleep 2; A="$(fp)"
+  "$0" popover >/dev/null && "$0" popover >/dev/null || { echo "FAIL: popover for perf"; exit 1; }; sleep 2; B="$(fp)"
+  CPU="$(top -l 4 -s 5 -pid "$P" -stats cpu 2>/dev/null | awk 'NR>1 && /^[0-9.]+$/ {v=$1} END {print v+0}')"
+  echo "PERF footprint=${A}MB after_3_opens=${B}MB idle_cpu=${CPU}%"
+  [ -n "$A" ] && [ -n "$B" ] || { echo "FAIL: no footprint reading"; exit 1; }
+  [ $((B - A)) -le 2 ] || { echo "FAIL: grew $((B - A)) MB across popover opens"; exit 1; }
+  [ "$B" -lt 60 ] || { echo "FAIL: footprint ${B}MB over 60 MB budget"; exit 1; }
+  awk -v c="$CPU" 'BEGIN {exit !(c < 0.5)}' || { echo "FAIL: idle CPU ${CPU}% over budget"; exit 1; }
+  ;;
 down)
   RC=0
   P="$(cat "$PIDF" 2>/dev/null)"
@@ -112,5 +126,5 @@ down)
   [ "$RC" = 0 ] && echo "DOWN clean, no DeskStorage build process left"
   exit "$RC"
   ;;
-*) echo "usage: run.sh up|doctor|menu|popover|down"; exit 64;;
+*) echo "usage: run.sh up|doctor|menu|popover|perf|down"; exit 64;;
 esac
