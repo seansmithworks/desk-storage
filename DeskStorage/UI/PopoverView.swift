@@ -1,5 +1,12 @@
+import AppKit
 import Charts
 import SwiftUI
+
+/// Text-safe orange: darker on light backgrounds, where system orange fails contrast.
+let deltaOrange = Color(nsColor: NSColor(name: nil) { appearance in
+    appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        ? .systemOrange : NSColor(srgbRed: 0xC9 / 255, green: 0x34 / 255, blue: 0, alpha: 1)
+})
 
 /// Everything the popover shows, as plain values, so it renders the same from live or demo data.
 struct PopoverState {
@@ -52,7 +59,12 @@ struct PopoverView: View {
                 Divider()
             }
             if let error = state.scanError {
-                Text(error).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(error).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Button("Try again", action: actions.scanNow).buttonStyle(.plain).foregroundStyle(.tint)
+                        .font(.callout).disabled(state.scanProgress != nil)
+                }
             }
             projects
             Divider()
@@ -95,13 +107,29 @@ struct PopoverView: View {
         return Text(text).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
-    private static func when(_ date: Date, now: Date) -> String {
+    private static let whenFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        let calendar = Calendar.current
-        f.dateFormat = calendar.isDate(date, inSameDayAs: now) ? "'at' h:mm a"
+        return f
+    }()
+
+    private static func when(_ date: Date, now: Date) -> String {
+        let f = whenFormatter
+        f.dateFormat = Calendar.current.isDate(date, inSameDayAs: now) ? "'at' h:mm a"
             : now.timeIntervalSince(date) < 6 * 24 * 60 * 60 ? "EEEE 'at' h:mm a" : "MMM d 'at' h:mm a"
         return f.string(from: date)
+    }
+
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .full
+        f.locale = Locale(identifier: "en_US")
+        return f
+    }()
+
+    /// "just now", or "5 minutes ago".
+    private static func ago(_ date: Date, now: Date) -> String {
+        now.timeIntervalSince(date) < 60 ? "just now" : relativeFormatter.localizedString(for: date, relativeTo: now)
     }
 
     // MARK: Can free
@@ -114,7 +142,7 @@ struct PopoverView: View {
                 Spacer(minLength: 8)
                 Button("Clean up…", action: actions.cleanUp).buttonStyle(.plain).foregroundStyle(.tint).font(.system(size: 13))
             }
-            ForEach(r.top(3), id: \.name) { c in
+            ForEach(Array(r.top(3).enumerated()), id: \.offset) { _, c in
                 HStack(spacing: 10) {
                     Text(c.name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 6)
@@ -127,11 +155,8 @@ struct PopoverView: View {
     }
 
     private static func checked(_ date: Date, now: Date, stale: Bool) -> String {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        f.locale = Locale(identifier: "en_US")
-        let ago = now.timeIntervalSince(date) < 60 ? "just now" : f.localizedString(for: date, relativeTo: now)
-        return stale ? "Stale, checked \(ago)" : "Checked \(ago)"
+        let when = ago(date, now: now)
+        return stale ? "Stale, checked \(when)" : "Checked \(when)"
     }
 
     // MARK: Projects
@@ -174,13 +199,16 @@ struct PopoverView: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Button(action: actions.scanNow) {
-                Text("Scan Now")
+            if !state.trackedFolders.isEmpty {
+                Button(action: actions.scanNow) {
+                    Text("Scan Now")
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(state.scanProgress == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                .disabled(state.scanProgress != nil)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(state.scanProgress == nil && !state.trackedFolders.isEmpty ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-            .disabled(state.scanProgress != nil || state.trackedFolders.isEmpty)
 
+            if state.scanProgress != nil { ProgressView().controlSize(.small) }
             Text(scanStatus).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             Button(action: actions.showMenu) {
@@ -188,17 +216,14 @@ struct PopoverView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .accessibilityLabel("Settings")
+            .accessibilityLabel("More")
         }
     }
 
     private var scanStatus: String {
         if let p = state.scanProgress { return p.total == 0 ? "Scanning…" : "Scanning \(p.done) of \(p.total)…" }
         guard let last = state.history.scans.last?.date else { return state.trackedFolders.isEmpty ? "" : "Not scanned yet" }
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        f.locale = Locale(identifier: "en_US")
-        return state.now.timeIntervalSince(last) < 60 ? "Scanned just now" : "Scanned " + f.localizedString(for: last, relativeTo: state.now)
+        return "Scanned " + Self.ago(last, now: state.now)
     }
 }
 
@@ -223,8 +248,12 @@ struct PeriodToggle: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(p == period ? .primary : .secondary)
+                .accessibilityLabel(p.spoken)
+                .accessibilityAddTraits(p == period ? .isSelected : [])
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Time range")
         .padding(2)
         .background(RoundedRectangle(cornerRadius: 7).stroke(Color.primary.opacity(0.12)))
     }
@@ -235,24 +264,34 @@ struct ProjectRowView: View {
     var reveal: () -> Void
     @State private var hovered = false
 
+    private var spokenDelta: String {
+        guard let delta = row.delta else { return "" }
+        if abs(delta) < 1_000_000 { return ", no change" }
+        return (delta > 0 ? ", up " : ", down ") + Bytes.string(abs(delta))
+    }
+
     var body: some View {
-        HStack(spacing: 10) {
-            Text(row.name).lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 6)
-            Sparkline(points: row.points).frame(width: 44, height: 12)
-            Text(row.delta.map(Bytes.delta) ?? "–")
-                .font(.caption).monospacedDigit()
-                .foregroundStyle((row.delta ?? 0) >= 1_000_000_000 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                .frame(width: 58, alignment: .trailing)
-            Text(Bytes.string(row.bytes)).monospacedDigit().frame(width: 56, alignment: .trailing)
+        Button(action: reveal) {
+            HStack(spacing: 10) {
+                Text(row.name).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 6)
+                Sparkline(points: row.points).frame(width: 44, height: 12).accessibilityHidden(true)
+                Text(row.delta.map(Bytes.delta) ?? "–")
+                    .font(.caption).monospacedDigit()
+                    .foregroundStyle((row.delta ?? 0) >= 1_000_000_000 ? AnyShapeStyle(deltaOrange) : AnyShapeStyle(.secondary))
+                    .frame(width: 58, alignment: .trailing)
+                Text(Bytes.string(row.bytes)).monospacedDigit().frame(width: 56, alignment: .trailing)
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 6)
+            .frame(maxHeight: .infinity)
+            .background(RoundedRectangle(cornerRadius: 5).fill(hovered ? Color.primary.opacity(0.08) : .clear))
+            .contentShape(Rectangle())
         }
-        .font(.system(size: 13))
-        .padding(.horizontal, 6)
-        .frame(maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 5).fill(hovered ? Color.primary.opacity(0.08) : .clear))
-        .contentShape(Rectangle())
+        .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .onTapGesture(perform: reveal)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(row.name), \(Bytes.string(row.bytes))\(spokenDelta), reveal in Finder")
         .help("Reveal in Finder")
     }
 }
@@ -300,9 +339,22 @@ struct FreeSpaceChart: View {
         return max(0, lo - pad)...(hi + pad)
     }
 
+    private func summary(points: [VolumeSample], drops: [DropEvent]) -> String {
+        var text = "Free space over the last \(period.spoken)"
+        if let first = points.first, let last = points.last {
+            text += ", from \(Bytes.string(first.available)) to \(Bytes.string(last.available))"
+        }
+        if let biggest = drops.max(by: { $0.bytes < $1.bytes }) {
+            text += ". Largest drop \(Bytes.string(biggest.bytes))"
+        }
+        return text
+    }
+
     var body: some View {
         let points = Downsample.samples(samples.filter { $0.date >= start }, buckets: Self.maxPoints)
         let marks = drops.filter { $0.start >= start }
+        // Only the largest drop gets a label; drops close together would stack theirs into a smear.
+        let labeled = marks.max { $0.bytes < $1.bytes }?.id
         let domain = Self.domain(points)
         // Until the history spans half an hour there's no line worth drawing.
         if points.count < 2 || points.last!.date.timeIntervalSince(points.first!.date) < 30 * 60 {
@@ -325,8 +377,10 @@ struct FreeSpaceChart: View {
                     RuleMark(x: .value("Drop", d.start))
                         .foregroundStyle(.orange)
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                        .annotation(position: .trailing, alignment: .top, spacing: 3) {
-                            Text("−" + Bytes.string(d.bytes)).font(.system(size: 9, weight: .medium)).foregroundStyle(.orange)
+                        .annotation(position: .top, spacing: 2, overflowResolution: .init(x: .fit(to: .chart), y: .disabled)) {
+                            if d.id == labeled {
+                                Text("−" + Bytes.string(d.bytes)).font(.system(size: 11, weight: .medium)).foregroundStyle(deltaOrange)
+                            }
                         }
                 }
             }
@@ -344,6 +398,8 @@ struct FreeSpaceChart: View {
                     AxisValueLabel(format: period == .day ? .dateTime.hour() : .dateTime.month(.abbreviated).day())
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(summary(points: points, drops: marks))
         }
     }
 }

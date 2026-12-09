@@ -5,6 +5,14 @@ enum Period: String, CaseIterable, Identifiable {
     case day = "24h", week = "7d", month = "30d"
 
     var id: String { rawValue }
+    /// For VoiceOver.
+    var spoken: String {
+        switch self {
+        case .day: return "24 hours"
+        case .week: return "7 days"
+        case .month: return "30 days"
+        }
+    }
     var interval: TimeInterval {
         switch self {
         case .day: return 24 * 60 * 60
@@ -32,11 +40,14 @@ enum Growth {
     static func rows(scans: [ProjectScan], period: TimeInterval, now: Date = Date()) -> [ProjectRow] {
         guard let latest = scans.last else { return [] }
         let start = now.addingTimeInterval(-period)
-        let sorted = scans.sorted { $0.date < $1.date }
+        // Scans are appended in date order. One path-to-bytes lookup per scan.
+        let lookups = scans.map { scan in
+            (date: scan.date, bytes: Dictionary(scan.projects.map { ($0.path, $0.bytes) }, uniquingKeysWith: { a, _ in a }))
+        }
 
         return latest.projects.map { project in
-            let series = sorted.compactMap { scan in
-                scan.projects.first { $0.path == project.path }.map { (date: scan.date, bytes: $0.bytes) }
+            let series = lookups.compactMap { scan in
+                scan.bytes[project.path].map { (date: scan.date, bytes: $0) }
             }
             let baselineIndex = series.lastIndex { $0.date <= start } ?? 0
             let window = Array(series[baselineIndex...])
@@ -90,8 +101,9 @@ enum DropDetector {
 
     /// After a scan, names the projects that grew most for every drop still waiting for attribution.
     static func attribute(_ drops: [DropEvent], previous: ProjectScan?, latest: ProjectScan) -> [DropEvent] {
-        let growth = previous.map { Growth.growth(from: $0, to: latest) } ?? []
-        let names = growth
+        // No earlier scan to compare with: nothing can be attributed yet, so drops stay pending.
+        guard let previous else { return drops }
+        let names = Growth.growth(from: previous, to: latest)
             .filter { $0.bytes >= minimumAttributedGrowth }
             .prefix(maxAttributed)
             .map(\.name)

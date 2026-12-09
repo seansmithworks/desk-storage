@@ -40,10 +40,10 @@ final class FolderScannerTests: XCTestCase {
                                                    withDestinationURL: root.appendingPathComponent("beta"))
 
         var progress: [Int] = []
-        let scan = FolderScanner.scan(parents: [root], progress: { done, total in
+        let scan = FolderScanner.measure(parents: [root], progress: { done, total in
             XCTAssertEqual(total, 3)
             progress.append(done)
-        })
+        }).scan
 
         XCTAssertEqual(scan.projects.map(\.name), ["alpha", "beta", "empty"])
         XCTAssertEqual(progress, [1, 2, 3])
@@ -51,13 +51,6 @@ final class FolderScannerTests: XCTestCase {
         XCTAssertEqual(sizes["alpha"], try allocated(1_000_000) + allocated(300_000) + allocated(200_000))
         XCTAssertEqual(sizes["beta"], try allocated(2_500_000) + allocated(40_000))
         XCTAssertEqual(sizes["empty"], 0)
-    }
-
-    func testCancelStopsTheScan() throws {
-        try file("alpha/a.bin", bytes: 10)
-        try file("beta/b.bin", bytes: 10)
-        let scan = FolderScanner.scan(parents: [root], isCancelled: { true })
-        XCTAssertTrue(scan.projects.isEmpty)
     }
 
     func testUnreadableParentContributesNothingAndKeepsItsLastSizes() throws {

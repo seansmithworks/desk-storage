@@ -17,16 +17,13 @@ enum FolderScanner {
     }
 
     /// Total allocated bytes of every file below `url`, hidden files and package contents included.
-    /// Symlinks are not followed. Unreadable items are skipped. Checks `isCancelled` every 4,096 items.
-    static func allocatedSize(of url: URL, isCancelled: () -> Bool = { false }) -> Int64 {
+    /// Symlinks are not followed. Unreadable items are skipped.
+    static func allocatedSize(of url: URL) -> Int64 {
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
         guard let walker = FileManager.default.enumerator(
             at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { return 0 }
         var total: Int64 = 0
-        var count = 0
         for case let file as URL in walker {
-            count += 1
-            if count & 4095 == 0, isCancelled() { break }
             autoreleasepool {
                 guard let v = try? file.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { return }
                 total += Int64(v.totalFileAllocatedSize ?? 0)
@@ -41,14 +38,9 @@ enum FolderScanner {
         var unreadable: [URL]
     }
 
-    /// Measures every project under every parent. `progress(done, total)` is called after each project.
-    static func scan(parents: [URL], now: Date = Date(), isCancelled: () -> Bool = { false },
-                     progress: (Int, Int) -> Void = { _, _ in }) -> ProjectScan {
-        measure(parents: parents, now: now, isCancelled: isCancelled, progress: progress).scan
-    }
-
-    /// Like `scan`, but also reports the parents it couldn't read, which contribute no projects.
-    static func measure(parents: [URL], now: Date = Date(), isCancelled: () -> Bool = { false },
+    /// Measures every project under every parent; parents it can't read contribute no projects and are reported.
+    /// `progress(done, total)` is called after each project.
+    static func measure(parents: [URL], now: Date = Date(),
                         progress: (Int, Int) -> Void = { _, _ in }) -> Outcome {
         var unreadable: [URL] = []
         var projects: [URL] = []
@@ -57,9 +49,8 @@ enum FolderScanner {
         }
         var sizes: [ProjectSize] = []
         for (i, project) in projects.enumerated() {
-            if isCancelled() { break }
             sizes.append(ProjectSize(path: project.path, name: project.lastPathComponent,
-                                     bytes: allocatedSize(of: project, isCancelled: isCancelled)))
+                                     bytes: allocatedSize(of: project)))
             progress(i + 1, projects.count)
         }
         return Outcome(scan: ProjectScan(date: now, projects: sizes), unreadable: unreadable)

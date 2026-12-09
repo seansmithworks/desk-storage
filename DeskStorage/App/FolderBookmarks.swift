@@ -34,7 +34,8 @@ enum FolderBookmarks {
     /// Saves `urls` and keeps every saved bookmark that doesn't currently resolve, except one whose last known
     /// path is a folder in `urls` (it was just re-added, so the old entry is stale).
     static func save(_ urls: [URL], defaults: UserDefaults = .standard,
-                     resolves: (Data) -> Bool = { var s = false; return resolve($0, stale: &s) != nil }) {
+                     resolves: (Data) -> Bool = { var s = false; return resolve($0, stale: &s) != nil },
+                     bookmark: (URL) -> Data? = FolderBookmarks.bookmark) {
         let saved = defaults.array(forKey: key) as? [Data] ?? []
         let readded = Set(urls.map(pathKey))
         let unresolved = saved.filter { data in
@@ -42,7 +43,11 @@ enum FolderBookmarks {
             guard let path = lastKnownPath(data) else { return true }
             return !readded.contains(pathKey(URL(fileURLWithPath: path)))
         }
-        defaults.set(urls.compactMap(bookmark) + unresolved, forKey: key)
+        // A folder that can't be bookmarked right now keeps its previously saved bookmark rather than vanishing.
+        let previous = Dictionary(saved.compactMap { data in lastKnownPath(data).map { (pathKey(URL(fileURLWithPath: $0)), data) } },
+                                  uniquingKeysWith: { a, _ in a })
+        let current = urls.compactMap { bookmark($0) ?? previous[pathKey($0)] }
+        defaults.set(current + unresolved, forKey: key)
     }
 
     /// The path a bookmark pointed at when it was made; readable even when the folder can't be resolved.

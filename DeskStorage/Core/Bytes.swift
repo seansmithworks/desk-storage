@@ -5,10 +5,12 @@ enum Bytes {
     static func string(_ bytes: Int64) -> String {
         let b = Double(bytes)
         let units: [(Double, String)] = [(1e12, "TB"), (1e9, "GB"), (1e6, "MB"), (1e3, "KB")]
-        for (size, unit) in units where b >= size {
+        for (i, (size, unit)) in units.enumerated() where b >= size {
             let v = b / size
-            // 10 or more: whole numbers. Under 10: one decimal, unless the TB figure needs it anyway.
-            return v >= 10 ? "\(Int(v.rounded())) \(unit)" : String(format: "%.1f %@", v, unit)
+            // 10 or more: whole numbers. Under 10: one decimal. Round first, so 999.6 MB reads "1 GB", not "1000 MB".
+            let shown = v >= 10 ? v.rounded() : (v * 10).rounded() / 10
+            if shown >= 1000, i > 0 { return string(Int64(units[i - 1].0)) }
+            return v >= 10 ? "\(Int(shown)) \(unit)" : String(format: "%.1f %@", shown, unit)
         }
         return "\(bytes) bytes"
     }

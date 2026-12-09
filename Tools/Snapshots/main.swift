@@ -10,17 +10,6 @@ let usage = "usage: Snapshots stages <out.png> | popover-demo <out.png> | popove
 /// Fixed clock for the demo so the image is stable: Tuesday 2026-12-08 14:30 local.
 let demoNow = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 8, hour: 14, minute: 30))!
 
-func scanLikeTheApp(_ folder: URL) -> ProjectScan {
-    var result: ProjectScan!
-    let done = DispatchSemaphore(value: 0)
-    DispatchQueue(label: "scan", qos: .utility).async {
-        result = FolderScanner.scan(parents: [folder])
-        done.signal()
-    }
-    done.wait()
-    return result
-}
-
 func run() throws {
     switch (args.first, args.count) {
     case ("stages", 2):
@@ -32,7 +21,7 @@ func run() throws {
     case ("popover-real", 3):
         let folder = URL(fileURLWithPath: (args[1] as NSString).expandingTildeInPath)
         let start = Date()
-        let scan = scanLikeTheApp(folder)
+        let scan = FolderScanner.measure(parents: [folder]).scan
         let seconds = Date().timeIntervalSince(start)
         let total = scan.projects.reduce(0) { $0 + $1.bytes }
         print(String(format: "scanned %d projects, %@, in %.1f s", scan.projects.count, Bytes.string(total), seconds))

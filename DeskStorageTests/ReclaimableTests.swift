@@ -46,7 +46,24 @@ final class ReclaimableTests: XCTestCase {
     }
 
     func testTerminalPrefersGhosttiesThenTerminal() {
-        XCTAssertEqual(CleanupLauncher.terminalURL(fileExists: { _ in true }).path, CleanupLauncher.ghosttiesPath)
-        XCTAssertEqual(CleanupLauncher.terminalURL(fileExists: { _ in false }).path, CleanupLauncher.terminalPath)
+        let apps = [CleanupLauncher.ghosttiesBundleID: URL(fileURLWithPath: "/g"),
+                    CleanupLauncher.terminalBundleID: URL(fileURLWithPath: "/t")]
+        XCTAssertEqual(CleanupLauncher.terminalURL(lookup: { apps[$0] })?.path, "/g")
+        XCTAssertEqual(CleanupLauncher.terminalURL(lookup: { $0 == CleanupLauncher.terminalBundleID ? apps[$0] : nil })?.path, "/t")
+        XCTAssertNil(CleanupLauncher.terminalURL(lookup: { _ in nil }))
+    }
+
+    func testNegativeBytesAreRejected() {
+        XCTAssertNil(Reclaimable.decode(Data(sample.replacingOccurrences(of: "\"totalBytes\":9000000000", with: "\"totalBytes\":-1").utf8)))
+        XCTAssertNil(Reclaimable.decode(Data(sample.replacingOccurrences(of: "\"name\":\"Simulators\",\"bytes\":6000000000", with: "\"name\":\"Simulators\",\"bytes\":-5").utf8)))
+    }
+
+    func testOversizedFileLoadsAsNil() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("reclaimable-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(sample.utf8).write(to: url)
+        XCTAssertNotNil(Reclaimable.load(from: url))
+        try Data(sample.utf8 + Array(repeating: UInt8(ascii: " "), count: Reclaimable.maxFileBytes)).write(to: url)
+        XCTAssertNil(Reclaimable.load(from: url))
     }
 }
