@@ -4,10 +4,16 @@ import SwiftUI
 /// Renders the real `PopoverView` with `ImageRenderer`, light and dark side by side.
 @MainActor
 enum PopoverShots {
-    static func render(_ state: PopoverState, period: Period = .week, to url: URL) throws {
+    /// Can free as it opens, with every group shown, and with one group's paths shown.
+    enum CanFree { case collapsed, showAll, paths }
+
+    static func render(_ state: PopoverState, period: Period = .week, canFree: CanFree = .collapsed, to url: URL) throws {
+        // The paths shot opens the largest group with several paths, so their sizes show too.
+        let expanded = canFree == .paths
+            ? (state.reclaimable?.top(.max).first { $0.items.count > 1 } ?? state.reclaimable?.top(1).first)?.name : nil
         let pair = HStack(alignment: .top, spacing: 32) {
-            panel(state, period: period, scheme: .light)
-            panel(state, period: period, scheme: .dark)
+            panel(state, period: period, showAll: canFree != .collapsed, expanded: expanded, scheme: .light)
+            panel(state, period: period, showAll: canFree != .collapsed, expanded: expanded, scheme: .dark)
         }
         .padding(32)
         .background(Color(white: 0.82))
@@ -18,8 +24,9 @@ enum PopoverShots {
         try Bitmap.writePNG(NSBitmapImageRep(cgImage: cg), to: url)
     }
 
-    private static func panel(_ state: PopoverState, period: Period, scheme: ColorScheme) -> some View {
-        PopoverView(state: state, period: period, scrolls: false)
+    private static func panel(_ state: PopoverState, period: Period, showAll: Bool, expanded: String?,
+                              scheme: ColorScheme) -> some View {
+        PopoverView(state: state, period: period, scrolls: false, showAllCategories: showAll, expandedCategory: expanded)
             .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.97))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .environment(\.colorScheme, scheme)
@@ -77,11 +84,34 @@ enum DemoData {
 
         return PopoverState(now: now, volume: samples.last, history: History(samples: samples, scans: scans, drops: attributed),
                             trackedFolders: [folder], scanProgress: nil,
-                            reclaimable: Reclaimable(version: 1, generatedAt: now.addingTimeInterval(-2 * 3600), totalBytes: Int64(23.4 * gb),
-                                                     categories: [.init(name: "Simulators", bytes: Int64(11.2 * gb)),
-                                                                  .init(name: "Xcode DerivedData", bytes: Int64(7.9 * gb)),
-                                                                  .init(name: "npm cache", bytes: Int64(2.6 * gb)),
-                                                                  .init(name: "Homebrew", bytes: Int64(1.7 * gb))]))
+                            reclaimable: Reclaimable(version: 1, generatedAt: now.addingTimeInterval(-2 * 3600), totalBytes: Int64(23.9 * gb),
+                                                     categories: demoCategories))
+    }
+
+    private static let demoCategories: [Reclaimable.Category] = {
+        let gb: Double = 1e9
+        func item(_ path: String, _ size: Double) -> Reclaimable.Category.Item { .init(path: path, bytes: Int64(size * gb)) }
+        return [
+            .init(name: "Simulators", bytes: Int64(11.2 * gb), why: "Unavailable iOS simulators. Xcode no longer runs them.",
+                  items: [item("/demo/Library/Developer/CoreSimulator/Devices", 11.2)]),
+            .init(name: "Xcode DerivedData", bytes: Int64(7.9 * gb), why: "Xcode build files. Xcode rebuilds them; next build is slower.",
+                  items: [item("/demo/Library/Developer/Xcode/DerivedData", 7.9)]),
+            .init(name: "npm cache", bytes: Int64(2.6 * gb), why: "Downloaded packages. npm fetches them again when needed.",
+                  items: [item("/demo/.npm", 2.6)]),
+            .init(name: "pnpm store", bytes: Int64(1.6 * gb), why: "Packages no project uses. Pruned, not wiped.", estimate: true,
+                  items: [item("/demo/Library/pnpm/store/v10", 1.6)]),
+            .init(name: "Playwright cache", bytes: Int64(0.56 * gb), why: "Test browsers. Playwright reinstalls them on next run.",
+                  items: [item("/demo/Library/Caches/ms-playwright/chromium-1228", 0.36),
+                          item("/demo/Library/Caches/ms-playwright/chromium_headless_shell-1228", 0.2),
+                          item("/demo/Library/Caches/ms-playwright/ffmpeg-1011", 0.003)]),
+        ]
+    }()
+
+    /// The demo popover with Can free read from a reclaimable.json instead.
+    static func state(now: Date, reclaimable: Reclaimable) -> PopoverState {
+        var s = state(now: now)
+        s.reclaimable = reclaimable
+        return s
     }
 }
 

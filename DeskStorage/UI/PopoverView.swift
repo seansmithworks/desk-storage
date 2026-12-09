@@ -42,10 +42,15 @@ struct PopoverView: View {
     @State var period: Period = .week
     /// Off for snapshots: ImageRenderer can't draw a ScrollView.
     var scrolls = true
+    /// Can free lists the largest few groups until asked for the rest.
+    @State var showAllCategories = false
+    /// The Can free group showing its paths, by name; one at a time.
+    @State var expandedCategory: String?
 
     static let width: CGFloat = 360
     private static let maxVisibleRows = 8
     private static let rowHeight: CGFloat = 26
+    private static let collapsedCategories = 3
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -54,7 +59,7 @@ struct PopoverView: View {
                 .frame(height: 112)
             if let drop = latestDrop { dropNote(drop) }
             Divider()
-            if let r = state.reclaimable {
+            if let r = state.reclaimable, r.totalBytes > 0 {
                 canFree(r)
                 Divider()
             }
@@ -136,21 +141,27 @@ struct PopoverView: View {
 
     private func canFree(_ r: Reclaimable) -> some View {
         let stale = r.isStale(now: state.now)
+        let hidden = r.categories.count - Self.collapsedCategories
         return VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text("\(Bytes.string(r.totalBytes)) can be freed").font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 8)
                 Button("Clean up…", action: actions.cleanUp).buttonStyle(.plain).foregroundStyle(.tint).font(.system(size: 13))
             }
-            ForEach(Array(r.top(3).enumerated()), id: \.offset) { _, c in
-                HStack(spacing: 10) {
-                    Text(c.name).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 6)
-                    Text(Bytes.string(c.bytes)).monospacedDigit().frame(width: 56, alignment: .trailing)
+            ForEach(Array(r.top(showAllCategories ? r.categories.count : Self.collapsedCategories).enumerated()), id: \.offset) { _, c in
+                ReclaimableRow(category: c, expanded: expandedCategory == c.name) {
+                    expandedCategory = expandedCategory == c.name ? nil : c.name
                 }
-                .font(.system(size: 13)).foregroundStyle(.secondary)
             }
-            Text(Self.checked(r.generatedAt, now: state.now, stale: stale)).font(.caption).foregroundStyle(.tertiary)
+            HStack(alignment: .firstTextBaseline) {
+                Text(Self.checked(r.generatedAt, now: state.now, stale: stale)).font(.caption).foregroundStyle(.tertiary)
+                Spacer(minLength: 8)
+                if hidden > 0 {
+                    Button(showAllCategories ? "Show fewer" : "Show \(hidden) more") { showAllCategories.toggle() }
+                        .buttonStyle(.plain).foregroundStyle(.tint).font(.caption)
+                        .accessibilityLabel(showAllCategories ? "Show fewer cleanup groups" : "Show \(hidden) more cleanup groups")
+                }
+            }
         }
     }
 
@@ -293,6 +304,68 @@ struct ProjectRowView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(row.name), \(Bytes.string(row.bytes))\(spokenDelta), reveal in Finder")
         .help("Reveal in Finder")
+    }
+}
+
+/// One Can free group: name, size and why it's safe. A button that shows where the group lives.
+struct ReclaimableRow: View {
+    var category: Reclaimable.Category
+    var expanded: Bool
+    var toggle: () -> Void
+    @State private var hovered = false
+
+    /// Paths past this many collapse into an "and N more" line, so a group of dozens can't outgrow the screen.
+    private static let maxPaths = 5
+
+    private var size: String { (category.estimate == true ? "up to " : "") + Bytes.string(category.bytes) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Button(action: toggle) {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
+                            .rotationEffect(.degrees(expanded ? 90 : 0)).frame(width: 10)
+                        Text(category.name).lineLimit(1).truncationMode(.middle)
+                        Spacer(minLength: 6)
+                        Text(size).monospacedDigit().lineLimit(1).frame(minWidth: 56, alignment: .trailing)
+                    }
+                    .font(.system(size: 13))
+                    if let why = category.why {
+                        Text(why).font(.caption).lineLimit(1).truncationMode(.tail).padding(.leading, 14)
+                    }
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hovered ? Color.primary.opacity(0.08) : .clear))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, -6)
+            .onHover { hovered = $0 }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(category.name), \(size)\(category.why.map { ". " + $0 } ?? ""). \(expanded ? "Hide" : "Show") where it lives")
+            if expanded { paths }
+        }
+    }
+
+    private var paths: some View {
+        let items = category.items.sorted { $0.bytes > $1.bytes }
+        let rest = items.dropFirst(Self.maxPaths)
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(items.prefix(Self.maxPaths).enumerated()), id: \.offset) { _, item in
+                HStack(spacing: 10) {
+                    Text(Reclaimable.displayPath(item.path)).lineLimit(1).truncationMode(.middle)
+                    Spacer(minLength: 6)
+                    if items.count > 1 { Text(Bytes.string(item.bytes)).monospacedDigit() }
+                }
+            }
+            if !rest.isEmpty {
+                Text("and \(rest.count) more, \(Bytes.string(rest.reduce(0) { $0 + $1.bytes }))")
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .padding(.leading, 14)
     }
 }
 

@@ -4,8 +4,19 @@ import Foundation
 /// Read-only; this app never runs the script or deletes anything.
 struct Reclaimable: Decodable, Equatable {
     struct Category: Decodable, Equatable {
+        /// One folder (or command, for groups like Homebrew) the script would clear. Its `action` is ignored.
+        struct Item: Decodable, Equatable {
+            var path: String
+            var bytes: Int64
+        }
+
         var name: String
         var bytes: Int64
+        /// Why it's safe to clear, in one short line. Older files have none.
+        var why: String? = nil
+        /// True when `bytes` is an upper bound rather than a measurement.
+        var estimate: Bool? = nil
+        var items: [Item] = []
     }
 
     var version: Int
@@ -31,7 +42,8 @@ struct Reclaimable: Decodable, Equatable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         guard let value = try? decoder.decode(Reclaimable.self, from: data), value.version == 1,
-              value.totalBytes >= 0, value.categories.allSatisfy({ $0.bytes >= 0 }) else { return nil }
+              value.totalBytes >= 0,
+              value.categories.allSatisfy({ $0.bytes >= 0 && $0.items.allSatisfy { $0.bytes >= 0 } }) else { return nil }
         return value
     }
 
@@ -44,7 +56,13 @@ struct Reclaimable: Decodable, Equatable {
     /// `~/.local/state/desk-storage/reclaimable.json` in the real home. NSHomeDirectory() points into
     /// the sandbox container, so ask the user database instead.
     static var defaultURL: URL {
-        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir.map { String(cString: $0) } } ?? NSHomeDirectory()
-        return URL(fileURLWithPath: home).appendingPathComponent(".local/state/desk-storage/reclaimable.json")
+        URL(fileURLWithPath: home).appendingPathComponent(".local/state/desk-storage/reclaimable.json")
+    }
+
+    static let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir.map { String(cString: $0) } } ?? NSHomeDirectory()
+
+    /// An item path with the home folder shown as ~.
+    static func displayPath(_ path: String, home: String = home) -> String {
+        path == home ? "~" : path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 }

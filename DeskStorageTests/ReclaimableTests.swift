@@ -58,6 +58,42 @@ final class ReclaimableTests: XCTestCase {
         XCTAssertNil(Reclaimable.decode(Data(sample.replacingOccurrences(of: "\"name\":\"Simulators\",\"bytes\":6000000000", with: "\"name\":\"Simulators\",\"bytes\":-5").utf8)))
     }
 
+    func testDecodesWhyEstimateAndItems() throws {
+        let json = """
+        {"version":1,"generatedAt":"2026-12-08T10:00:00Z","totalBytes":3000000000,
+         "categories":[{"name":"pnpm store","bytes":1600000000,"why":"Unused packages. pnpm refetches them.","estimate":true,
+                        "items":[{"path":"/u/Library/pnpm/store","bytes":1600000000,"action":"WOULD-FREE"}]},
+                       {"name":"Playwright cache","bytes":1400000000,"estimate":false,
+                        "items":[{"path":"/u/a","bytes":1000000000,"action":"x"},{"path":"/u/b","bytes":400000000,"action":"y"}]}]}
+        """
+        let r = try XCTUnwrap(Reclaimable.decode(Data(json.utf8)))
+        XCTAssertEqual(r.categories[0].why, "Unused packages. pnpm refetches them.")
+        XCTAssertEqual(r.categories[0].estimate, true)
+        XCTAssertEqual(r.categories[0].items, [.init(path: "/u/Library/pnpm/store", bytes: 1_600_000_000)])
+        XCTAssertNil(r.categories[1].why)
+        XCTAssertEqual(r.categories[1].estimate, false)
+        XCTAssertEqual(r.categories[1].items.map(\.path), ["/u/a", "/u/b"])
+    }
+
+    func testTodaysShapeWithoutWhyOrEstimateDecodes() throws {
+        let r = try XCTUnwrap(Reclaimable.decode(Data(sample.utf8)))
+        let npm = try XCTUnwrap(r.categories.first { $0.name == "npm cache" })
+        XCTAssertNil(npm.why)
+        XCTAssertNil(npm.estimate)
+        XCTAssertEqual(npm.items, [.init(path: "/x", bytes: 1_000_000_000)])
+    }
+
+    func testNegativeItemBytesAreRejected() {
+        XCTAssertNil(Reclaimable.decode(Data(sample.replacingOccurrences(of: "\"path\":\"/x\",\"bytes\":1000000000", with: "\"path\":\"/x\",\"bytes\":-1").utf8)))
+    }
+
+    func testDisplayPathShowsHomeAsTilde() {
+        XCTAssertEqual(Reclaimable.displayPath("/Users/a/.npm", home: "/Users/a"), "~/.npm")
+        XCTAssertEqual(Reclaimable.displayPath("/Users/a", home: "/Users/a"), "~")
+        XCTAssertEqual(Reclaimable.displayPath("/Users/ab/.npm", home: "/Users/a"), "/Users/ab/.npm")
+        XCTAssertEqual(Reclaimable.displayPath("(brew cleanup -s)", home: "/Users/a"), "(brew cleanup -s)")
+    }
+
     func testOversizedFileLoadsAsNil() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("reclaimable-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }
