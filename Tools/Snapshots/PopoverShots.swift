@@ -78,7 +78,19 @@ enum DemoData {
         let attributed = DropDetector.attribute(drops, previous: scans.last { $0.date < dropAt },
                                                 latest: scans.first { $0.date > dropAt }!)
 
-        return PopoverState(now: now, volume: samples.last, history: History(samples: samples, scans: scans, drops: attributed),
+        // Hourly pulses today: atlas-web built up 9 GB and was cleaned; notes-ios grew 3.1 GB at 9 and is still there.
+        let last = Dictionary(uniqueKeysWithValues: scans.last!.projects.map { ($0.name, $0.bytes) })
+        let morning = Calendar.current.startOfDay(for: now)
+        let pulses = (0...14).map { h -> PulseSample in
+            let atlas: Double = h < 8 ? 0 : h < 11 ? Double(h - 7) * 3 : 0.4
+            let notes: Double = h < 9 ? 0 : 3.1
+            return PulseSample(date: morning.addingTimeInterval(Double(h) * 3600 + 1200),
+                               sizes: ["\(folder)/atlas-web": last["atlas-web"]! + Int64(atlas * gb),
+                                       "\(folder)/notes-ios": last["notes-ios"]! + Int64(notes * gb)])
+        }
+
+        return PopoverState(now: now, volume: samples.last,
+                            history: History(samples: samples, scans: scans, drops: attributed, pulses: pulses),
                             trackedFolders: [folder], scanProgress: nil,
                             reclaimable: Reclaimable(version: 1, generatedAt: now.addingTimeInterval(-2 * 3600), totalBytes: Int64(23.9 * gb),
                                                      categories: demoCategories))
@@ -91,7 +103,9 @@ enum DemoData {
             .init(name: "Simulators", bytes: Int64(11.2 * gb), why: "Unavailable iOS simulators. Xcode no longer runs them.",
                   items: [item("/demo/Library/Developer/CoreSimulator/Devices", 11.2)]),
             .init(name: "Xcode DerivedData", bytes: Int64(7.9 * gb), why: "Xcode build files. Xcode rebuilds them; next build is slower.",
-                  items: [item("/demo/Library/Developer/Xcode/DerivedData", 7.9)]),
+                  items: [.init(path: "/demo/Library/Developer/Xcode/DerivedData/atlas-web", bytes: Int64(4.6 * gb), project: "/demo/Code/atlas-web"),
+                          .init(path: "/demo/Library/Developer/Xcode/DerivedData/notes-ios", bytes: Int64(2.3 * gb), project: "/demo/Code/notes-ios"),
+                          item("/demo/Library/Developer/Xcode/DerivedData/other", 1.0)]),
             .init(name: "npm cache", bytes: Int64(2.6 * gb), why: "Downloaded packages. npm fetches them again when needed.",
                   items: [item("/demo/.npm", 2.6)]),
             .init(name: "pnpm store", bytes: Int64(1.6 * gb), why: "Packages no project uses. Pruned, not wiped.", estimate: true,

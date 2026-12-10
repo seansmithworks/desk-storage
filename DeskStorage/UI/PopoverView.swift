@@ -119,7 +119,7 @@ struct PopoverView: View {
             state.trackedFolders.contains { p.path.hasPrefix($0 + "/") }
         }
         return FreeList.rows(reclaimable: state.reclaimable, projects: projects,
-                             days: ProjectDay.all(scans: state.history.scans, now: state.now))
+                             days: ProjectDay.all(scans: state.history.scans, pulses: state.history.pulses, now: state.now))
     }
 
     private func headline(total: Int64, selected: [FreeRow], rows: [FreeRow]) -> String {
@@ -200,7 +200,7 @@ struct PopoverView: View {
             .accessibilityLabel(selected.isEmpty ? "Nothing selected to clean up"
                                 : "Clean up \(selected.count) selected, opens an agent in a terminal")
             Spacer(minLength: 8)
-            if let checked = state.reclaimable?.generatedAt {
+            if let checked {
                 Text(Self.ago(checked, now: state.now)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             }
             Button(action: actions.refresh) {
@@ -209,7 +209,7 @@ struct PopoverView: View {
             }
             .buttonStyle(PressStyle())
             .foregroundStyle(.secondary)
-            .accessibilityLabel(state.reclaimable.map { "Check again, last checked \(Self.ago($0.generatedAt, now: state.now))" } ?? "Check again")
+            .accessibilityLabel(checked.map { "Check again, last checked \(Self.ago($0, now: state.now))" } ?? "Check again")
             Button(action: actions.showMenu) {
                 Image(systemName: "gearshape").font(.system(size: 14)).frame(width: 22, height: 22).contentShape(Rectangle())
             }
@@ -217,6 +217,11 @@ struct PopoverView: View {
             .foregroundStyle(.secondary)
             .accessibilityLabel("Settings")
         }
+    }
+
+    /// The newer of the cleanup summary and the last build-folder pulse.
+    private var checked: Date? {
+        [state.reclaimable?.generatedAt, state.history.pulses.last?.date].compactMap { $0 }.max()
     }
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {
@@ -348,6 +353,7 @@ struct FreeRowView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(row.name).font(.system(size: 13)).foregroundStyle(muted ? .secondary : .primary)
                         .lineLimit(1).truncationMode(.middle)
+                    if row.day?.notPruned == true { NotPrunedChip() }
                     if row.kind == .sharedCaches { disclosure }
                     Spacer(minLength: 8)
                     amount.font(.system(size: 13)).monospacedDigit().lineLimit(1).layoutPriority(1)
@@ -391,6 +397,18 @@ struct FreeRowView: View {
             }
         }
         .padding(.top, 4)
+    }
+}
+
+/// Marks a project that grew today and is still near its peak an hour after it stopped growing.
+struct NotPrunedChip: View {
+    var body: some View {
+        Text("not pruned")
+            .font(.system(size: 10, weight: .semibold)).textCase(.uppercase).tracking(0.4)
+            .padding(.horizontal, 6).padding(.vertical, 1)
+            .overlay(Capsule().strokeBorder(Color.primary, lineWidth: 1))
+            .fixedSize()
+            .accessibilityLabel("not pruned: still near today's peak")
     }
 }
 

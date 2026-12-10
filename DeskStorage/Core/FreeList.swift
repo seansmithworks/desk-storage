@@ -104,21 +104,46 @@ struct ProjectDay: Equatable {
     var start: Int64
     var peak: Int64
     var now: Int64
+    /// Grew a lot today and is still sitting near its peak: build output nobody cleared.
+    var notPruned = false
 
     var change: Int64 { now - start }
+
+    /// "Not pruned" needs growth of at least this much today...
+    static let notPrunedGrowth: Int64 = 1_000_000_000
+    /// ...a size still within this fraction of the peak...
+    static let notPrunedNearPeak = 0.10
+    /// ...for at least this long after the growth stopped.
+    static let notPrunedAfter: TimeInterval = 60 * 60
 
     /// From one project's measurements (any order); only those on `now`'s calendar day count.
     static func today(_ measurements: [(date: Date, bytes: Int64)], now: Date, calendar: Calendar = .current) -> ProjectDay? {
         let today = measurements.filter { calendar.isDate($0.date, inSameDayAs: now) }.sorted { $0.date < $1.date }
-        guard let first = today.first, let last = today.last else { return nil }
-        return ProjectDay(start: first.bytes, peak: today.map(\.bytes).max()!, now: last.bytes)
+        guard let first = today.first, let last = today.last, let peak = today.max(by: { $0.bytes < $1.bytes }) else { return nil }
+        return ProjectDay(start: first.bytes, peak: peak.bytes, now: last.bytes, notPruned: isNotPruned(today, now: now))
     }
 
-    /// Every tracked project's day, from the full scans (keyed by project path).
-    static func all(scans: [ProjectScan], now: Date, calendar: Calendar = .current) -> [String: ProjectDay] {
+    /// `today` is one day's measurements, oldest first. Growth stopped when the size first reached its peak; since then
+    /// every measurement stayed within 10% of the peak, for an hour or more, and the peak is 1 GB or more above the start.
+    static func isNotPruned(_ today: [(date: Date, bytes: Int64)], now: Date) -> Bool {
+        guard let start = today.first?.bytes, let peakIndex = today.indices.max(by: { today[$0].bytes < today[$1].bytes }) else {
+            return false
+        }
+        let peak = today[peakIndex]
+        let floor = peak.bytes - Int64(Double(peak.bytes) * notPrunedNearPeak)
+        return peak.bytes - start >= notPrunedGrowth
+            && now.timeIntervalSince(peak.date) >= notPrunedAfter
+            && today[peakIndex...].allSatisfy { $0.bytes >= floor }
+    }
+
+    /// Every tracked project's day, from full scans and hourly pulses (keyed by project path).
+    static func all(scans: [ProjectScan], pulses: [PulseSample], now: Date, calendar: Calendar = .current) -> [String: ProjectDay] {
         var series: [String: [(date: Date, bytes: Int64)]] = [:]
         for scan in scans where calendar.isDate(scan.date, inSameDayAs: now) {
             for p in scan.projects { series[p.path, default: []].append((scan.date, p.bytes)) }
+        }
+        for pulse in pulses where calendar.isDate(pulse.date, inSameDayAs: now) {
+            for (path, bytes) in pulse.sizes { series[path, default: []].append((pulse.date, bytes)) }
         }
         return series.compactMapValues { today($0, now: now, calendar: calendar) }
     }

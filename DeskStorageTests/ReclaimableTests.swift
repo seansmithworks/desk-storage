@@ -88,10 +88,10 @@ final class ReclaimableTests: XCTestCase {
     }
 
     func testDisplayPathShowsHomeAsTilde() {
-        XCTAssertEqual(Reclaimable.displayPath("/Users/a/.npm", home: "/Users/a"), "~/.npm")
-        XCTAssertEqual(Reclaimable.displayPath("/Users/a", home: "/Users/a"), "~")
-        XCTAssertEqual(Reclaimable.displayPath("/Users/ab/.npm", home: "/Users/a"), "/Users/ab/.npm")
-        XCTAssertEqual(Reclaimable.displayPath("(brew cleanup -s)", home: "/Users/a"), "(brew cleanup -s)")
+        XCTAssertEqual(Reclaimable.displayPath("/home/a/.npm", home: "/home/a"), "~/.npm")
+        XCTAssertEqual(Reclaimable.displayPath("/home/a", home: "/home/a"), "~")
+        XCTAssertEqual(Reclaimable.displayPath("/home/ab/.npm", home: "/home/a"), "/home/ab/.npm")
+        XCTAssertEqual(Reclaimable.displayPath("(brew cleanup -s)", home: "/home/a"), "(brew cleanup -s)")
     }
 
     func testOversizedFileLoadsAsNil() throws {
