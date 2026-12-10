@@ -41,13 +41,35 @@ struct Reclaimable: Decodable, Equatable {
     static let maxFileBytes = 1_000_000
 
     /// nil for a missing file, bad JSON, a version this app doesn't know, or negative sizes.
+    /// Names and paths end up in the cleanup agent's prompt, so they're made safe here: control characters and line
+    /// breaks are removed from group names, and an item whose path isn't a plain absolute path is dropped (logged).
     static func decode(_ data: Data) -> Reclaimable? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        guard let value = try? decoder.decode(Reclaimable.self, from: data), value.version == 1,
+        guard var value = try? decoder.decode(Reclaimable.self, from: data), value.version == 1,
               value.totalBytes >= 0,
               value.categories.allSatisfy({ $0.bytes >= 0 && $0.items.allSatisfy { $0.bytes >= 0 } }) else { return nil }
+        value.categories = value.categories.map { category in
+            var category = category
+            category.name = String(category.name.unicodeScalars.filter { !unsafeScalars.contains($0) })
+            category.items = category.items.filter { item in
+                guard isPlainPath(item.path) else {
+                    NSLog("Reclaimable: dropped an item of \(category.name) whose path isn't a plain absolute path")
+                    return false
+                }
+                return true
+            }
+            return category
+        }
         return value
+    }
+
+    /// Control characters and every kind of line break.
+    static let unsafeScalars = CharacterSet.controlCharacters.union(.newlines)
+
+    /// Absolute, one line, and no ", " (the separator the cleanup prompt once used between paths).
+    static func isPlainPath(_ path: String) -> Bool {
+        path.hasPrefix("/") && !path.contains(", ") && path.unicodeScalars.allSatisfy { !unsafeScalars.contains($0) }
     }
 
     static func load(from url: URL = defaultURL) -> Reclaimable? {

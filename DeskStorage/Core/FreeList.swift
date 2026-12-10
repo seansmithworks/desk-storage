@@ -86,13 +86,14 @@ enum FreeList {
         selected(rows, unchecked: unchecked).reduce(0) { $0 + $1.freeable }
     }
 
-    /// What the cleanup agent is told to clear: one line per group with its paths, and nothing else.
+    /// What the cleanup agent is told to clear: one line per path (or per group with no paths), and nothing else.
+    /// Names and paths were made single-line at decode; the project name comes from the file system, so it's cleaned here.
     static func cleanupScope(_ rows: [FreeRow]) -> String {
         rows.flatMap { row in
-            row.groups.map { group in
-                let paths = group.items.map(\.path).joined(separator: ", ")
-                let owner = row.kind == .project ? " for \(row.name)" : ""
-                return "- \(group.name)\(owner)" + (paths.isEmpty ? "" : ": \(paths)")
+            let owner = row.kind == .project
+                ? " for " + String(row.name.unicodeScalars.filter { !Reclaimable.unsafeScalars.contains($0) }) : ""
+            return row.groups.flatMap { group in
+                group.items.isEmpty ? ["- \(group.name)\(owner)"] : group.items.map { "- \(group.name)\(owner): \($0.path)" }
             }
         }
         .joined(separator: "\n")

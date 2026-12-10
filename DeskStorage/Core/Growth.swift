@@ -16,51 +16,9 @@ enum Period: String, CaseIterable, Identifiable {
         case .month: return "30 days"
         }
     }
-    var interval: TimeInterval {
-        switch self {
-        case .day: return 24 * 60 * 60
-        case .week: return 7 * 24 * 60 * 60
-        case .month: return 30 * 24 * 60 * 60
-        }
-    }
-}
-
-/// A project as listed in the popover, with its growth over the chosen period.
-struct ProjectRow: Identifiable, Equatable {
-    var id: String { path }
-    var path: String
-    var name: String
-    var bytes: Int64
-    /// Size change across the period; nil until there are two scans to compare.
-    var delta: Int64?
-    /// Sizes over the period, oldest first, for the sparkline.
-    var points: [Int64]
 }
 
 enum Growth {
-    /// Projects from the latest scan, largest first, with each one's change since `now - period`.
-    /// The baseline is the last scan at or before the period start; failing that, the first scan inside it.
-    static func rows(scans: [ProjectScan], period: TimeInterval, now: Date = Date()) -> [ProjectRow] {
-        guard let latest = scans.last else { return [] }
-        let start = now.addingTimeInterval(-period)
-        // Scans are appended in date order. One path-to-bytes lookup per scan.
-        let lookups = scans.map { scan in
-            (date: scan.date, bytes: Dictionary(scan.projects.map { ($0.path, $0.bytes) }, uniquingKeysWith: { a, _ in a }))
-        }
-
-        return latest.projects.map { project in
-            let series = lookups.compactMap { scan in
-                scan.bytes[project.path].map { (date: scan.date, bytes: $0) }
-            }
-            let baselineIndex = series.lastIndex { $0.date <= start } ?? 0
-            let window = Array(series[baselineIndex...])
-            let delta = window.count >= 2 ? project.bytes - window[0].bytes : nil
-            return ProjectRow(path: project.path, name: project.name, bytes: project.bytes,
-                              delta: delta, points: window.map(\.bytes))
-        }
-        .sorted { $0.bytes > $1.bytes }
-    }
-
     /// Per-project growth between two scans, largest growth first; projects new in `latest` count from zero.
     static func growth(from previous: ProjectScan, to latest: ProjectScan) -> [(name: String, bytes: Int64)] {
         let before = Dictionary(previous.projects.map { ($0.path, $0.bytes) }, uniquingKeysWith: { a, _ in a })
