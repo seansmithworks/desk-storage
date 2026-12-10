@@ -34,6 +34,9 @@ final class Tracker {
         folders = FolderBookmarks.load()
     }
 
+    /// The app's own Application Support folder (inside its container).
+    var storeDirectory: URL { store.directory }
+
     nonisolated static func defaultStore() -> HistoryStore {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return HistoryStore(directory: base.appendingPathComponent(Bundle.main.bundleIdentifier ?? "DeskStorage"))
@@ -65,6 +68,11 @@ final class Tracker {
     /// Updates the headline and icon without recording a sample (used when the popover opens).
     func refreshVolume() {
         if let s = VolumeSample.read() { volume = s }
+        reclaimable = Reclaimable.load()
+    }
+
+    /// The popover's refresh button: re-reads the cleanup summary.
+    func refresh() {
         reclaimable = Reclaimable.load()
     }
 

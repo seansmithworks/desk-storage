@@ -22,4 +22,11 @@ enum Bytes {
     }
 
     static func gigabytes(_ bytes: Int64) -> Double { Double(bytes) / 1e9 }
+
+    /// A GB number without the unit, for "12.6 of 18.4 GB": one decimal, whole numbers from 100, and "0" for nothing.
+    static func gb(_ bytes: Int64) -> String {
+        let v = gigabytes(bytes)
+        if bytes == 0 { return "0" }
+        return v >= 99.95 ? String(Int(v.rounded())) : String(format: "%.1f", v)
+    }
 }

@@ -4,16 +4,13 @@ import SwiftUI
 /// Renders the real `PopoverView` with `ImageRenderer`, light and dark side by side.
 @MainActor
 enum PopoverShots {
-    /// Can free as it opens, with every group shown, and with one group's paths shown.
-    enum CanFree { case collapsed, showAll, paths }
+    /// The list as it opens, and with the shared caches row opened to show its groups.
+    enum CanFree { case collapsed, expanded }
 
     static func render(_ state: PopoverState, period: Period = .week, canFree: CanFree = .collapsed, to url: URL) throws {
-        // The paths shot opens the largest group with several paths, so their sizes show too.
-        let expanded = canFree == .paths
-            ? (state.reclaimable?.top(.max).first { $0.items.count > 1 } ?? state.reclaimable?.top(1).first)?.name : nil
         let pair = HStack(alignment: .top, spacing: 32) {
-            panel(state, period: period, showAll: canFree != .collapsed, expanded: expanded, scheme: .light)
-            panel(state, period: period, showAll: canFree != .collapsed, expanded: expanded, scheme: .dark)
+            panel(state, period: period, expanded: canFree == .expanded, scheme: .light)
+            panel(state, period: period, expanded: canFree == .expanded, scheme: .dark)
         }
         .padding(32)
         .background(Color(white: 0.82))
@@ -24,9 +21,8 @@ enum PopoverShots {
         try Bitmap.writePNG(NSBitmapImageRep(cgImage: cg), to: url)
     }
 
-    private static func panel(_ state: PopoverState, period: Period, showAll: Bool, expanded: String?,
-                              scheme: ColorScheme) -> some View {
-        PopoverView(state: state, period: period, scrolls: false, showAllCategories: showAll, expandedCategory: expanded)
+    private static func panel(_ state: PopoverState, period: Period, expanded: Bool, scheme: ColorScheme) -> some View {
+        PopoverView(state: state, period: .constant(period), scrolls: false, sharedExpanded: expanded)
             .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.97))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .environment(\.colorScheme, scheme)

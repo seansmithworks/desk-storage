@@ -1,12 +1,15 @@
 import Foundation
 
-/// The popover's time range toggle.
+/// The popover's time range. The raw value is what's saved in UserDefaults under `defaultsKey`.
 enum Period: String, CaseIterable, Identifiable {
     case day = "24h", week = "7d", month = "30d"
 
+    static let defaultsKey = "chartRange"
+
     var id: String { rawValue }
-    /// For VoiceOver.
-    var spoken: String {
+    /// Calendar days a candle chart shows, today included.
+    var days: Int { self == .month ? 30 : 7 }
+    var title: String {
         switch self {
         case .day: return "24 hours"
         case .week: return "7 days"

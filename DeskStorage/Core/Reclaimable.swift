@@ -8,6 +8,9 @@ struct Reclaimable: Decodable, Equatable {
         struct Item: Decodable, Equatable {
             var path: String
             var bytes: Int64
+            /// The project folder these bytes belong to (an absolute path), when the script knows it.
+            /// Bytes of an item whose project is a tracked project count toward that project's row.
+            var project: String? = nil
         }
 
         var name: String

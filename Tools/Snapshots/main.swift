@@ -3,7 +3,7 @@ import AppKit
 // Renders the images in design/ from the app's own code.
 //   Snapshots stages <out.png>                 icon contact sheet
 //   Snapshots popover-demo <out.png>           popover from seeded demo data
-//   Snapshots can-free [reclaimable.json] <dir>  Can free collapsed, all groups, one group's paths (demo groups by default)
+//   Snapshots can-free [reclaimable.json] <dir>  the list as it opens, and with shared caches opened (demo groups by default)
 //   Snapshots popover-real <folder> <out.png>  scans <folder> like the app does, renders it (never commit this one)
 let args = Array(CommandLine.arguments.dropFirst())
 let usage = "usage: Snapshots stages <out.png> | popover-demo <out.png> | can-free [reclaimable.json] <dir> | popover-real <folder> <out.png>"
@@ -20,7 +20,7 @@ func run() throws {
             try PopoverShots.render(DemoData.state(now: demoNow), to: URL(fileURLWithPath: args[1]))
         }
     case ("can-free", 2), ("can-free", 3):
-        // Demo popover, Can free collapsed / all groups / one group's paths. Optional reclaimable.json replaces the demo groups.
+        // Demo popover, list as it opens / shared caches opened. Optional reclaimable.json replaces the demo groups.
         let state: PopoverState
         if args.count == 3 {
             guard let r = Reclaimable.load(from: URL(fileURLWithPath: (args[1] as NSString).expandingTildeInPath)) else {
@@ -33,8 +33,7 @@ func run() throws {
         let dir = URL(fileURLWithPath: args.last!)
         try MainActor.assumeIsolated {
             try PopoverShots.render(state, canFree: .collapsed, to: dir.appendingPathComponent("can-free-collapsed.png"))
-            try PopoverShots.render(state, canFree: .showAll, to: dir.appendingPathComponent("can-free-show-all.png"))
-            try PopoverShots.render(state, canFree: .paths, to: dir.appendingPathComponent("can-free-paths.png"))
+            try PopoverShots.render(state, canFree: .expanded, to: dir.appendingPathComponent("can-free-expanded.png"))
         }
     case ("popover-real", 3):
         let folder = URL(fileURLWithPath: (args[1] as NSString).expandingTildeInPath)
