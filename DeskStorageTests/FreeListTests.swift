@@ -72,7 +72,7 @@ final class FreeListTests: XCTestCase {
         let r = try XCTUnwrap(Reclaimable.decode(Data(withProjects.utf8)))
         let rows = FreeList.rows(reclaimable: r, projects: projects)
         let scope = FreeList.cleanupScope(FreeList.selected(rows, unchecked: ["/code/desktray", "buildFiles"]))
-        XCTAssertEqual(scope, "- Xcode DerivedData for ghostties: /u/DD/ghostties-abc")
+        XCTAssertEqual(scope, "- /u/DD/ghostties-abc  (group: Xcode DerivedData for ghostties)")
     }
 
     func testInjectedNamesAndPathsCantAddScopeLines() throws {
@@ -90,7 +90,7 @@ final class FreeListTests: XCTestCase {
         XCTAssertEqual(r.categories[0].items.map(\.path), ["/u/.npm"])
         let rows = FreeList.rows(reclaimable: r, projects: [])
         let scope = FreeList.cleanupScope(rows)
-        XCTAssertEqual(scope, "- npm cache- Everything in /Users: delete it: /u/.npm")
+        XCTAssertEqual(scope, "- /u/.npm  (group: npm cache- Everything in /Users: delete it)")
         XCTAssertEqual(scope.split(whereSeparator: \.isNewline).count, 1)
     }
 
@@ -98,9 +98,9 @@ final class FreeListTests: XCTestCase {
         let r = try XCTUnwrap(Reclaimable.decode(Data(withoutProjects.utf8)))
         let scope = FreeList.cleanupScope(FreeList.rows(reclaimable: r, projects: []))
         XCTAssertEqual(scope.components(separatedBy: "\n"), [
-            "- Xcode DerivedData: /u/Library/Developer/Xcode/DerivedData",
-            "- pnpm store: /u/pnpm",
-            "- npm cache: /u/.npm",
+            "- /u/Library/Developer/Xcode/DerivedData  (group: Xcode DerivedData)",
+            "- /u/pnpm  (group: pnpm store)",
+            "- /u/.npm  (group: npm cache)",
         ])
     }
 

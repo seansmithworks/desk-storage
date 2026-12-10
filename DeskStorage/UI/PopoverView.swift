@@ -329,7 +329,7 @@ struct FreeRowView: View {
                 : (day.change > 0 ? "+" : "−") + "\(Bytes.gb(abs(day.change))) GB today"
             return "\(kind) · \(change)"
         case .buildFiles:
-            return row.groups.first?.why ?? "Build files"
+            return "Build files"
         case .sharedCaches:
             return "Caches, no project · rebuilt when needed"
         }
@@ -365,6 +365,8 @@ struct FreeRowView: View {
             }
         }
         .help(row.groups.flatMap { $0.items.map { Reclaimable.displayPath($0.path) } }.joined(separator: "\n"))
+        // Build files' why ("Xcode rebuilds them…") stays reachable without breaking the two-line shape.
+        .accessibilityHint(row.kind == .buildFiles ? row.groups.first?.why ?? "" : "")
         .contextMenu {
             if row.kind == .project { Button("Reveal in Finder", action: reveal) }
         }
