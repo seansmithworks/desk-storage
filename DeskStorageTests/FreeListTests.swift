@@ -58,6 +58,25 @@ final class FreeListTests: XCTestCase {
         XCTAssertEqual(rows[2].groups.flatMap(\.items).map(\.path), ["/u/DD/untracked-ghi"])
     }
 
+    func testItemsInsideATrackedProjectCountTowardTheDeepestMatch() throws {
+        func item(_ project: String) -> Reclaimable.Category.Item {
+            Reclaimable.Category.Item(path: "/u/DD/x", bytes: 100, project: project)
+        }
+        let category = Reclaimable.Category(name: FreeList.buildFilesCategory, bytes: 400, items: [
+            item("/home/a/Pico-Timer/.claude/worktrees/abc"), item("/home/a/Tempo2000/ios/.claude/worktrees/b51-build"),
+            item("/home/a/Tempo2000"), item("/home/a/Pico-TimerOld"),
+        ])
+        let nested = [ProjectSize(path: "/home/a/Pico-Timer", name: "Pico-Timer", bytes: 1),
+                      ProjectSize(path: "/home/a/Tempo2000", name: "Tempo2000", bytes: 1),
+                      ProjectSize(path: "/home/a/Tempo2000/ios", name: "ios", bytes: 1)]
+        let rows = FreeList.rows(reclaimable: Reclaimable(version: 1, generatedAt: Date(), totalBytes: 400, categories: [category]), projects: nested)
+        let freeable = Dictionary(uniqueKeysWithValues: rows.map { ($0.name, $0.freeable) })
+        XCTAssertEqual(freeable["Pico-Timer"], 100)  // nested worktree
+        XCTAssertEqual(freeable["Tempo2000"], 100)   // exact match; the ios worktree went to the deeper project
+        XCTAssertEqual(freeable["ios"], 100)
+        XCTAssertEqual(freeable["Other Xcode projects"], 100) // Pico-TimerOld is not inside Pico-Timer
+    }
+
     func testAfterCleanupSumsOnlyCheckedRows() throws {
         let r = try XCTUnwrap(Reclaimable.decode(Data(withProjects.utf8)))
         let rows = FreeList.rows(reclaimable: r, projects: projects)

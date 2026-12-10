@@ -25,12 +25,16 @@ enum FreeList {
     /// The cleanup group that is Xcode build output. It gets its own row instead of joining the shared caches.
     static let buildFilesCategory = "Xcode DerivedData"
 
-    /// Merges cleanup groups with tracked projects. An item naming a tracked project as its `project` counts toward
-    /// that project's row; the rest of Xcode's build files stay one row, and every other group joins "Shared caches".
+    /// Merges cleanup groups with tracked projects. An item whose `project` is a tracked project, or a folder inside one, counts toward
+    /// that project's row (the deepest tracked project wins); the rest of Xcode's build files stay one row, and every other group joins "Shared caches".
     /// Order: projects with something to free (most first), build files, shared caches, then the other projects by size.
     static func rows(reclaimable: Reclaimable?, projects: [ProjectSize], days: [String: ProjectDay] = [:]) -> [FreeRow] {
         let key = { (path: String) in URL(fileURLWithPath: path).standardizedFileURL.path }
-        let projectKeys = Set(projects.map { key($0.path) })
+        let projectKeys = projects.map { key($0.path) }
+        // The tracked project holding this path: the path itself or an ancestor folder, deepest wins.
+        let owner = { (path: String) in
+            projectKeys.filter { path == $0 || path.hasPrefix($0 + "/") }.max { $0.count < $1.count }
+        }
 
         var attributed: [String: [Reclaimable.Category]] = [:]
         var buildFiles: Reclaimable.Category?
@@ -40,7 +44,7 @@ enum FreeList {
             remainder.items = []
             var byProject: [String: [Reclaimable.Category.Item]] = [:]
             for item in category.items {
-                if let p = item.project.map(key), projectKeys.contains(p) { byProject[p, default: []].append(item) }
+                if let p = item.project.map(key).flatMap(owner) { byProject[p, default: []].append(item) }
                 else { remainder.items.append(item) }
             }
             for (project, items) in byProject {
