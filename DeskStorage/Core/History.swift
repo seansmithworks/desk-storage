@@ -6,6 +6,14 @@ struct ProjectSize: Codable, Equatable {
     var name: String
     /// Allocated bytes on disk.
     var bytes: Int64
+    /// The part of `bytes` in build folders (`FolderScanner.buildFolders`); nil in scans from before it was measured.
+    var buildBytes: Int64? = nil
+}
+
+/// One hourly pulse: each tracked project's size, from its build folders re-measured now. Keyed by project path.
+struct PulseSample: Codable, Equatable {
+    var date: Date
+    var sizes: [String: Int64]
 }
 
 /// Every project's size from one scan of all tracked folders.
@@ -31,15 +39,19 @@ struct History: Equatable {
     var samples: [VolumeSample] = []
     var scans: [ProjectScan] = []
     var drops: [DropEvent] = []
+    var pulses: [PulseSample] = []
 
     static let retention: TimeInterval = 90 * 24 * 60 * 60
+    /// Pulses only feed today's start, peak and now.
+    static let pulseRetention: TimeInterval = 2 * 24 * 60 * 60
 
     /// Drops everything older than the retention window.
     func pruned(now: Date = Date()) -> History {
         let cutoff = now.addingTimeInterval(-Self.retention)
         return History(samples: samples.filter { $0.date >= cutoff },
                        scans: scans.filter { $0.date >= cutoff },
-                       drops: drops.filter { $0.end >= cutoff })
+                       drops: drops.filter { $0.end >= cutoff },
+                       pulses: pulses.filter { $0.date >= now.addingTimeInterval(-Self.pulseRetention) })
     }
 }
 
@@ -50,6 +62,7 @@ final class HistoryStore {
     private var samplesURL: URL { directory.appendingPathComponent("samples.jsonl") }
     private var scansURL: URL { directory.appendingPathComponent("scans.jsonl") }
     private var dropsURL: URL { directory.appendingPathComponent("drops.jsonl") }
+    private var pulsesURL: URL { directory.appendingPathComponent("pulses.jsonl") }
 
     private let encoder: JSONEncoder = {
         let e = JSONEncoder()
@@ -69,11 +82,12 @@ final class HistoryStore {
     }
 
     func load() -> History {
-        History(samples: read(samplesURL), scans: read(scansURL), drops: read(dropsURL))
+        History(samples: read(samplesURL), scans: read(scansURL), drops: read(dropsURL), pulses: read(pulsesURL))
     }
 
     func append(_ sample: VolumeSample) { append(sample, to: samplesURL) }
     func append(_ scan: ProjectScan) { append(scan, to: scansURL) }
+    func append(_ pulse: PulseSample) { append(pulse, to: pulsesURL) }
     func save(drops: [DropEvent]) { write(drops, to: dropsURL) }
 
     /// Rewrites every file from `history` (used after pruning).
@@ -81,6 +95,7 @@ final class HistoryStore {
         write(history.samples, to: samplesURL)
         write(history.scans, to: scansURL)
         write(history.drops, to: dropsURL)
+        write(history.pulses, to: pulsesURL)
     }
 
     private func read<T: Decodable>(_ url: URL) -> [T] {

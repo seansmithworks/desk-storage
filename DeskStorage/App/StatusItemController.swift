@@ -23,8 +23,12 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         let actions = PopoverActions(
             scanNow: { [weak self] in self?.tracker.scan() },
             reveal: { path in NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) },
-            trackFolder: { [weak self] in self?.trackFolder() },
-            cleanUp: { [weak self] in self?.closePopover(); CleanupRunner.run() },
+            cleanUp: { [weak self] rows in
+                guard let self else { return }
+                closePopover()
+                CleanupRunner.run(scope: FreeList.cleanupScope(rows), directory: tracker.storeDirectory)
+            },
+            refresh: { [weak self] in self?.tracker.refresh() },
             showMenu: { [weak self] in self?.showMenuAtPointer() })
         let hosting = NSHostingController(rootView: PopoverRoot(tracker: tracker, actions: actions))
         hosting.sizingOptions = .preferredContentSize
@@ -110,6 +114,9 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
 
         menu.addItem(item("Track Folder…", #selector(trackFolderClicked)))
         if !tracker.folders.isEmpty {
+            let scan = item("Scan Now", #selector(scanNowClicked))
+            scan.isEnabled = tracker.scanProgress == nil
+            menu.addItem(scan)
             let submenu = NSMenu()
             for url in tracker.folders {
                 let entry = item(url.lastPathComponent, #selector(stopTracking(_:)))
@@ -140,6 +147,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     }
 
     @objc private func trackFolderClicked() { trackFolder() }
+
+    @objc private func scanNowClicked() { tracker.scan() }
 
     private func trackFolder() {
         closePopover()
@@ -173,16 +182,17 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
 struct PopoverRoot: View {
     let tracker: Tracker
     let actions: PopoverActions
+    @AppStorage(Period.defaultsKey) private var period: Period = .day
 
     var body: some View {
-        // Ticks once a minute so "Scanned 5 minutes ago" stays honest while the popover is open.
+        // Ticks once a minute so "1 hour ago" stays honest while the popover is open.
         TimelineView(.periodic(from: .now, by: 60)) { context in
             PopoverView(state: PopoverState(now: context.date, volume: tracker.volume, history: tracker.history,
                                             trackedFolders: tracker.folders.map(\.path),
                                             scanProgress: tracker.scanProgress,
                                             scanError: tracker.scanError,
                                             reclaimable: tracker.reclaimable),
-                        actions: actions)
+                        actions: actions, period: $period)
         }
     }
 }

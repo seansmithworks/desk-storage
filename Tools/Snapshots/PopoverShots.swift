@@ -4,10 +4,13 @@ import SwiftUI
 /// Renders the real `PopoverView` with `ImageRenderer`, light and dark side by side.
 @MainActor
 enum PopoverShots {
-    static func render(_ state: PopoverState, period: Period = .week, to url: URL) throws {
+    /// The list as it opens, and with the shared caches row opened to show its groups.
+    enum CanFree { case collapsed, expanded }
+
+    static func render(_ state: PopoverState, period: Period = .week, canFree: CanFree = .collapsed, to url: URL) throws {
         let pair = HStack(alignment: .top, spacing: 32) {
-            panel(state, period: period, scheme: .light)
-            panel(state, period: period, scheme: .dark)
+            panel(state, period: period, expanded: canFree == .expanded, scheme: .light)
+            panel(state, period: period, expanded: canFree == .expanded, scheme: .dark)
         }
         .padding(32)
         .background(Color(white: 0.82))
@@ -18,8 +21,8 @@ enum PopoverShots {
         try Bitmap.writePNG(NSBitmapImageRep(cgImage: cg), to: url)
     }
 
-    private static func panel(_ state: PopoverState, period: Period, scheme: ColorScheme) -> some View {
-        PopoverView(state: state, period: period, scrolls: false)
+    private static func panel(_ state: PopoverState, period: Period, expanded: Bool, scheme: ColorScheme) -> some View {
+        PopoverView(state: state, period: .constant(period), scrolls: false, sharedExpanded: expanded)
             .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.97))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .environment(\.colorScheme, scheme)
@@ -75,13 +78,50 @@ enum DemoData {
         let attributed = DropDetector.attribute(drops, previous: scans.last { $0.date < dropAt },
                                                 latest: scans.first { $0.date > dropAt }!)
 
-        return PopoverState(now: now, volume: samples.last, history: History(samples: samples, scans: scans, drops: attributed),
+        // Hourly pulses today: atlas-web built up 9 GB and was cleaned; notes-ios grew 3.1 GB at 9 and is still there.
+        let last = Dictionary(uniqueKeysWithValues: scans.last!.projects.map { ($0.name, $0.bytes) })
+        let morning = Calendar.current.startOfDay(for: now)
+        let pulses = (0...14).map { h -> PulseSample in
+            let atlas: Double = h < 8 ? 0 : h < 11 ? Double(h - 7) * 3 : 0.4
+            let notes: Double = h < 9 ? 0 : 3.1
+            return PulseSample(date: morning.addingTimeInterval(Double(h) * 3600 + 1200),
+                               sizes: ["\(folder)/atlas-web": last["atlas-web"]! + Int64(atlas * gb),
+                                       "\(folder)/notes-ios": last["notes-ios"]! + Int64(notes * gb)])
+        }
+
+        return PopoverState(now: now, volume: samples.last,
+                            history: History(samples: samples, scans: scans, drops: attributed, pulses: pulses),
                             trackedFolders: [folder], scanProgress: nil,
-                            reclaimable: Reclaimable(version: 1, generatedAt: now.addingTimeInterval(-2 * 3600), totalBytes: Int64(23.4 * gb),
-                                                     categories: [.init(name: "Simulators", bytes: Int64(11.2 * gb)),
-                                                                  .init(name: "Xcode DerivedData", bytes: Int64(7.9 * gb)),
-                                                                  .init(name: "npm cache", bytes: Int64(2.6 * gb)),
-                                                                  .init(name: "Homebrew", bytes: Int64(1.7 * gb))]))
+                            reclaimable: Reclaimable(version: 1, generatedAt: now.addingTimeInterval(-2 * 3600), totalBytes: Int64(23.9 * gb),
+                                                     categories: demoCategories))
+    }
+
+    private static let demoCategories: [Reclaimable.Category] = {
+        let gb: Double = 1e9
+        func item(_ path: String, _ size: Double) -> Reclaimable.Category.Item { .init(path: path, bytes: Int64(size * gb)) }
+        return [
+            .init(name: "Simulators", bytes: Int64(11.2 * gb), why: "Unavailable iOS simulators. Xcode no longer runs them.",
+                  items: [item("/demo/Library/Developer/CoreSimulator/Devices", 11.2)]),
+            .init(name: "Xcode DerivedData", bytes: Int64(7.9 * gb), why: "Xcode build files. Xcode rebuilds them; next build is slower.",
+                  items: [.init(path: "/demo/Library/Developer/Xcode/DerivedData/atlas-web", bytes: Int64(4.6 * gb), project: "/demo/Code/atlas-web"),
+                          .init(path: "/demo/Library/Developer/Xcode/DerivedData/notes-ios", bytes: Int64(2.3 * gb), project: "/demo/Code/notes-ios"),
+                          item("/demo/Library/Developer/Xcode/DerivedData/other", 1.0)]),
+            .init(name: "npm cache", bytes: Int64(2.6 * gb), why: "Downloaded packages. npm fetches them again when needed.",
+                  items: [item("/demo/.npm", 2.6)]),
+            .init(name: "pnpm store", bytes: Int64(1.6 * gb), why: "Packages no project uses. Pruned, not wiped.", estimate: true,
+                  items: [item("/demo/Library/pnpm/store/v10", 1.6)]),
+            .init(name: "Playwright cache", bytes: Int64(0.56 * gb), why: "Test browsers. Playwright reinstalls them on next run.",
+                  items: [item("/demo/Library/Caches/ms-playwright/chromium-1228", 0.36),
+                          item("/demo/Library/Caches/ms-playwright/chromium_headless_shell-1228", 0.2),
+                          item("/demo/Library/Caches/ms-playwright/ffmpeg-1011", 0.003)]),
+        ]
+    }()
+
+    /// The demo popover with Can free read from a reclaimable.json instead.
+    static func state(now: Date, reclaimable: Reclaimable) -> PopoverState {
+        var s = state(now: now)
+        s.reclaimable = reclaimable
+        return s
     }
 }
 

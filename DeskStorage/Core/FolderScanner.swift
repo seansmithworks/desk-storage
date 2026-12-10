@@ -16,20 +16,53 @@ enum FolderScanner {
         .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
-    /// Total allocated bytes of every file below `url`, hidden files and package contents included.
-    /// Symlinks are not followed. Unreadable items are skipped.
-    static func allocatedSize(of url: URL) -> Int64 {
+    /// Build output a project makes and can make again, measured every hour. Only these paths directly
+    /// inside a project count; the full scan measures everything else every 6 hours.
+    static let buildFolders = [".build", "DerivedData", "node_modules", ".next", ".claude/worktrees"]
+
+    /// Total allocated bytes of every file below `url`, hidden files and package contents included, except
+    /// below the `skipping` folders (paths relative to `url`). Symlinks are not followed. Unreadable items are skipped.
+    static func allocatedSize(of url: URL, skipping: [String] = []) -> Int64 {
+        // Matched by depth and path ending, so /var and /private/var spellings of `url` don't matter.
+        let skip = skipping.map { (depth: $0.split(separator: "/").count, suffix: "/" + $0) }
         let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .isRegularFileKey]
         guard let walker = FileManager.default.enumerator(
             at: url, includingPropertiesForKeys: keys, options: [], errorHandler: { _, _ in true }) else { return 0 }
         var total: Int64 = 0
         for case let file as URL in walker {
             autoreleasepool {
+                if skip.contains(where: { $0.depth == walker.level && file.path.hasSuffix($0.suffix) }) {
+                    walker.skipDescendants()
+                    return
+                }
                 guard let v = try? file.resourceValues(forKeys: Set(keys)), v.isRegularFile == true else { return }
                 total += Int64(v.totalFileAllocatedSize ?? 0)
             }
         }
         return total
+    }
+
+    /// Bytes in a project's build folders.
+    static func buildBytes(of project: URL) -> Int64 {
+        buildFolders.reduce(0) { $0 + allocatedSize(of: project.appendingPathComponent($1)) }
+    }
+
+    /// A project's size and the build-folder part of it, each file walked once.
+    static func measure(project: URL) -> ProjectSize {
+        let build = buildBytes(of: project)
+        let rest = allocatedSize(of: project, skipping: buildFolders)
+        return ProjectSize(path: project.path, name: project.lastPathComponent, bytes: rest + build, buildBytes: build)
+    }
+
+    /// The hourly pulse: re-measures only build folders. A project's size is the rest as of its last full scan plus
+    /// its build folders now. Projects without a build-folder figure from that scan, or gone since, are left out.
+    static func pulse(_ projects: [ProjectSize], now: Date = Date()) -> PulseSample {
+        var sizes: [String: Int64] = [:]
+        for p in projects {
+            guard let lastBuild = p.buildBytes, FileManager.default.fileExists(atPath: p.path) else { continue }
+            sizes[p.path] = p.bytes - lastBuild + buildBytes(of: URL(fileURLWithPath: p.path))
+        }
+        return PulseSample(date: now, sizes: sizes)
     }
 
     /// What a scan measured, and which parents it could not read.
@@ -49,8 +82,7 @@ enum FolderScanner {
         }
         var sizes: [ProjectSize] = []
         for (i, project) in projects.enumerated() {
-            sizes.append(ProjectSize(path: project.path, name: project.lastPathComponent,
-                                     bytes: allocatedSize(of: project)))
+            sizes.append(measure(project: project))
             progress(i + 1, projects.count)
         }
         return Outcome(scan: ProjectScan(date: now, projects: sizes), unreadable: unreadable)

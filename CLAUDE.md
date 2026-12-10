@@ -11,7 +11,7 @@ Sandboxed macOS menu bar app (Swift, SwiftUI + AppKit, XcodeGen). Shows disk ful
 ## Budgets (checked by `run.sh perf`)
 
 - Idle CPU 0% (rounded). Memory: no growth across repeated popover opens, under 60 MB. Measured: 17 MB at launch, 37 MB after the first open (SwiftUI and Charts load once).
-- No timers faster than the 15-minute sample. Scans run at `.utility` QoS, every 6 hours or on Scan Now.
+- No timers faster than the 15-minute sample. Build folders are measured hourly; full scans every 6 hours or on Scan Now. Both run at `.utility` QoS.
 - No network code, no network or write entitlements.
 
 ## Rules
