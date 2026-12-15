@@ -191,7 +191,8 @@ struct PopoverRoot: View {
                                             trackedFolders: tracker.folders.map(\.path),
                                             scanProgress: tracker.scanProgress,
                                             scanError: tracker.scanError,
-                                            reclaimable: tracker.reclaimable),
+                                            reclaimable: tracker.reclaimable,
+                                            checkedAt: tracker.checkedAt),
                         actions: actions, period: $period)
         }
     }
