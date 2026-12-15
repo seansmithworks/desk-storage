@@ -12,6 +12,8 @@ struct PopoverState {
     var scanError: String?
     /// What the cleanup script says it could free; nil when there's no summary to read.
     var reclaimable: Reclaimable?
+    /// When the refresh button last ran.
+    var checkedAt: Date?
 }
 
 struct ScanProgress: Equatable {
@@ -24,7 +26,7 @@ struct PopoverActions {
     var reveal: (String) -> Void = { _ in }
     /// Opens the cleanup agent on only these rows.
     var cleanUp: ([FreeRow]) -> Void = { _ in }
-    /// Re-reads the cleanup summary.
+    /// Re-reads free space and the cleanup summary, and re-measures build folders.
     var refresh: () -> Void = {}
     /// The gear: opens the app menu at the pointer.
     var showMenu: () -> Void = {}
@@ -219,9 +221,9 @@ struct PopoverView: View {
         }
     }
 
-    /// The newer of the cleanup summary and the last build-folder pulse.
+    /// The newest of the cleanup summary, the last build-folder pulse, and the last press of refresh.
     private var checked: Date? {
-        [state.reclaimable?.generatedAt, state.history.pulses.last?.date].compactMap { $0 }.max()
+        [state.reclaimable?.generatedAt, state.history.pulses.last?.date, state.checkedAt].compactMap { $0 }.max()
     }
 
     private static let relativeFormatter: RelativeDateTimeFormatter = {

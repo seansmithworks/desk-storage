@@ -19,6 +19,8 @@ final class Tracker {
     var scanError: String? { FolderScanner.errorLine(unreadable: unreadable) }
     /// The cleanup script's last dry-run summary, read from its JSON; nil when there isn't one.
     private(set) var reclaimable: Reclaimable?
+    /// When the refresh button last ran, so the footer can say it checked even when there was nothing to measure.
+    private(set) var checkedAt: Date?
 
     var stage: TrayStage { volume?.stage ?? .empty }
 
@@ -81,9 +83,10 @@ final class Tracker {
         reclaimable = Reclaimable.load()
     }
 
-    /// The popover's refresh button: re-reads the cleanup summary and re-measures build folders.
+    /// The popover's refresh button: re-reads free space and the cleanup summary, re-measures build folders, and stamps the time.
     func refresh() {
-        reclaimable = Reclaimable.load()
+        refreshVolume()
+        checkedAt = Date()
         pulse()
     }
 
