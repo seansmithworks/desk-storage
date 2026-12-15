@@ -137,6 +137,15 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
 
         menu.addItem(.separator())
 
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        let commit = info?["DSGitCommit"] as? String ?? "unknown"
+        let about = NSMenuItem(title: "Version \(version) (\(build) · \(commit))", action: nil, keyEquivalent: "")
+        about.isEnabled = false
+        about.setAccessibilityLabel("Version \(version), build \(build), commit \(commit)")
+        menu.addItem(about)
+
         menu.addItem(item("Quit \(Self.appName)", #selector(NSApplication.terminate(_:)), key: "q", target: NSApp))
     }
 

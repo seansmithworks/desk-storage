@@ -18,6 +18,16 @@ targets:
         CFBundleDisplayName: DeskStorage
         CFBundleName: DeskStorage
         LSUIElement: true
+        CFBundleShortVersionString: "1.1"
+        CFBundleVersion: "1"
+    # Stamps the built (not source) Info.plist with the commit; runs before code signing.
+    postBuildScripts:
+      - name: Stamp git build info
+        basedOnDependencyAnalysis: false
+        # Declared so Xcode processes the plist first; otherwise it may overwrite the stamp.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: scripts/stamp-build-info.sh
     entitlements:
       path: DeskStorage/DeskStorage.entitlements
       properties:
@@ -31,6 +41,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.seansmith.diskstorage
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_IDENTITY: "-"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
   DeskStorageTests:
     type: bundle.unit-test
     platform: macOS
