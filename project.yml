@@ -24,6 +24,9 @@ targets:
     postBuildScripts:
       - name: Stamp git build info
         basedOnDependencyAnalysis: false
+        # Declared so Xcode processes the plist first; otherwise it may overwrite the stamp.
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
         script: scripts/stamp-build-info.sh
     entitlements:
       path: DeskStorage/DeskStorage.entitlements
